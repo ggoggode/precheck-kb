@@ -1,2 +1,116 @@
 # precheck-kb
+
 PreCheck 근거 검색·처리 유형 판정 서비스, 개인정보 법령/안내서/사례 지식베이스(KB) 기반 RAG 검색 API
+
+PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점검 도우미이고, 이 저장소는 그중 1번 파트다. KB에는 공개 법령·안내서·사례만 담는다. 사내 문서는 3번 파트 DB 소관이다.
+
+> **지금은 더미 서버다.** 실제 검색·임베딩·LLM은 없다. `kb/data/`의 fixture와 메모리 job으로 계획된 API 10개의 입출력 계약만 제공한다.
+>
+> ⚠️ fixture의 **원문(text)과 날짜는 모두 가짜**다. 모든 `text`는 `[DUMMY]`로 시작하며 실제 법령·안내서·판례·결정문 원문이 아니다. 법적 판단에 쓰지 말 것.
+>
+> 적재 job은 메모리에만 있어서 **서버를 재시작하면 초기화**된다(실패 예시 `job_sample_failed`만 남음).
+
+## 엔드포인트 (10개)
+
+| | 설명 |
+|---|---|
+| `POST /search` | 근거 검색. `current`·`pending`만, source_type별 score 내림차순 `top_k_per_source`개 |
+| `POST /classify` | 처리 유형·이탈 요인·법적 요구사항·분기 판정 (가능/불가는 3번 소관). 입력에 없는 인용은 제거하고 evidence_strength 재계산 |
+| `GET /kb/chunks/{chunk_id}` | 청크 원문 조회 (모든 status, `score=null`) |
+| `GET /kb/chunks/{chunk_id}/related` | **[provisional]** 위임 조문·안내서 절·사례 |
+| `GET /kb/articles/{article_key}/history` | **[provisional]** 조 단위 개정 이력 (항 키는 조로 자름, 최신순) |
+| `GET /kb/documents` | 문서 목록 (`?source_type=`) |
+| `POST /kb/documents` | 문서 업로드 (multipart, guide/qa/decision/dispute/precedent) → 202 job |
+| `POST /kb/laws/sync` | 법령 동기화 → 202 job (body 생략 시 등록된 법령 전체) |
+| `GET /kb/jobs/{job_id}` | 적재 job 상태 |
+| `GET /health` | 헬스체크 |
+
+[provisional] API는 법령 API를 확인한 뒤 형식이 바뀔 수 있다.
+
+계약은 `schemas/`(Pydantic)가 기준이다. 다른 파트는 `from schemas import Evidence, ClassifyResult, ...`로 가져다 쓴다.
+요약은 [docs/agent/contract.md](docs/agent/contract.md), 설계 이유는 [docs/human/](docs/human/)에 있다.
+
+## 로컬 실행
+
+Python 3.12 이상.
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt   # 런타임만: requirements.txt
+.venv/bin/uvicorn kb.main:app --reload          # http://localhost:8000/docs
+.venv/bin/python -m pytest -q                   # 계약 테스트
+```
+
+## Docker 실행
+
+```bash
+docker build -t precheck-kb:dummy .
+docker run --rm -p 8000:8000 precheck-kb:dummy   # http://localhost:8000/docs
+```
+
+## curl 예시
+
+fixture 시나리오: "제휴 카드사와 공동 경품 이벤트, 응모자 정보를 카드사에 넘겨도 되나"
+
+**검색**: 법령·판례만, 소스별 2개
+
+```bash
+curl -s -X POST localhost:8000/search -H 'content-type: application/json' \
+  -d '{"query":"응모자 정보를 카드사에 넘겨도 되나","filters":{"source_types":["law","precedent"]},"top_k_per_source":2}'
+```
+
+**판정**: `counterparty_use=own_use`이면 미확정 쟁점이 `provide`로 확정된다(`delegated_only`이면 `entrust`). 근거를 하나만 넣었으므로, 그 근거를 인용하지 않는 쟁점은 `insufficient`(`citation_not_in_evidence`)로 옮겨진다.
+
+```bash
+curl -s -X POST localhost:8000/classify -H 'content-type: application/json' \
+  -d '{"query":"응모자 정보를 카드사에 넘겨도 되나","slots":{"counterparty_use":"own_use"},"evidences_with_labels":[{"chunk_id":"PIPA:17:1@v2023-09-15"}],"request_id":"req-001"}'
+```
+
+**청크 조회**
+
+```bash
+curl -s localhost:8000/kb/chunks/PREC:2016do13263
+```
+
+**[provisional] 개정 이력** (항 키 → 조 단위)
+
+```bash
+curl -s localhost:8000/kb/articles/PIPA:17:1/history
+```
+
+**[provisional] 관련 근거**
+
+```bash
+curl -s localhost:8000/kb/chunks/PIPA:17:1@v2023-09-15/related
+```
+
+**문서 목록**
+
+```bash
+curl -s 'localhost:8000/kb/documents?source_type=guide'
+```
+
+**법령 동기화 → job 조회**
+
+```bash
+JOB=$(curl -s -X POST localhost:8000/kb/laws/sync -H 'content-type: application/json' -d '{"law_codes":["PIPA"]}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["job_id"])')
+curl -s localhost:8000/kb/jobs/$JOB
+```
+
+**문서 업로드** (law·decree·notice는 400)
+
+```bash
+curl -s -X POST localhost:8000/kb/documents \
+  -F file=@guide.pdf -F title='통합 안내서' -F source_type=guide -F law_area=pipa -F published_date=2025-07-01
+```
+
+**실패 job 예시**
+
+```bash
+curl -s localhost:8000/kb/jobs/job_sample_failed
+```
+
+에러 형식은 `{"error":{"code","message","request_id"}}`다.
+- 400 `INVALID_INPUT`: 검증 실패
+- 404 `NOT_FOUND`: 없는 ID
+- `HTTP_ERROR`: 그 밖의 HTTP 에러

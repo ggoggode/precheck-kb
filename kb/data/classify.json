@@ -1,0 +1,48 @@
+{
+  "status": "ok",
+  "issues": [
+    {
+      "type": "collect_use",
+      "reason": "[DUMMY] 이벤트 응모자 정보를 경품 지급 목적으로 수집·이용한다.",
+      "decided_by": "rule",
+      "cited_chunk_ids": ["PIPA:15:1@v2023-09-15", "GUIDE_UNIFIED:3-2@v2025-07"],
+      "evidence_strength": "strong",
+      "branches": []
+    },
+    {
+      "type": null,
+      "reason": "[DUMMY] 카드사가 응모자 정보를 자기 목적으로 쓰는지, 이벤트 업무만 대신하는지에 따라 제공과 위탁이 갈린다.",
+      "decided_by": "llm",
+      "cited_chunk_ids": ["PIPA:17:1@v2023-09-15", "PIPA:26:1@v2023-09-15", "GUIDE_UNIFIED:3-2@v2025-07", "PREC:2016do13263"],
+      "evidence_strength": "strong",
+      "branches": [
+        {"if": {"counterparty_use": "delegated_only"}, "type": "entrust"},
+        {"if": {"counterparty_use": "own_use"}, "type": "provide"}
+      ]
+    },
+    {
+      "type": "ad_message",
+      "reason": "[DUMMY] 카드사가 응모자에게 광고성 정보를 보낼 가능성이 있다.",
+      "decided_by": "rule",
+      "cited_chunk_ids": ["NETWORK_ACT:50:1@v2024-01-01"],
+      "evidence_strength": "moderate",
+      "branches": []
+    }
+  ],
+  "risk_factors": ["no_ad_consent"],
+  "legal_requirements": [
+    {
+      "party": "provider",
+      "code": "PIPA:17:2",
+      "text": "[DUMMY] 제3자 제공 동의를 받을 때 제공받는 자, 이용 목적, 제공 항목 등을 알려야 한다.",
+      "cited_chunk_ids": ["PIPA:17:1@v2023-09-15", "PIPA:17:2@v2023-09-15"]
+    },
+    {
+      "party": "provider",
+      "code": "NETWORK_ACT:50:1",
+      "text": "[DUMMY] 광고성 정보를 전송하려면 수신자의 명시적 사전 동의를 받아야 한다.",
+      "cited_chunk_ids": ["NETWORK_ACT:50:1@v2024-01-01"]
+    }
+  ],
+  "insufficient": []
+}

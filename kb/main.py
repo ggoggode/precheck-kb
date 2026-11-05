@@ -1,17 +1,14 @@
 """precheck-kb 더미 서버. 실제 검색·임베딩·LLM 없음. fixture와 메모리 job으로 입출력 계약만 제공한다."""
 from fastapi import FastAPI
 
-from kb import errors
+from kb import api_text, errors
 from kb.observability import timing_middleware
 from kb.routers import chunks, classify, documents, jobs, laws, search
 
 app = FastAPI(
     title="precheck-kb (dummy)",
     version="0.2.0",
-    description=(
-        "PreCheck 근거 검색·처리 유형 판정 API의 더미 서버. 응답은 모두 fixture이며 원문·날짜는 가짜다. "
-        "[provisional] 표시된 history·related는 형식이 바뀔 수 있다."
-    ),
+    description=api_text.APP,
 )
 errors.install(app)
 app.middleware("http")(timing_middleware)

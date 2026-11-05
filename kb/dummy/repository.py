@@ -1,4 +1,10 @@
-"""더미 EvidenceRepository: fixture에서 읽는다. 실제 구현 시 교체."""
+"""더미 EvidenceRepository. 실제 구현으로 교체할 때 제거한다.
+
+- 원천: kb/data/*.json fixture. 원문과 날짜는 가짜다([DUMMY]).
+- search: query·slots·as_of를 무시하고 fixture 전체를 후보로 돌려준다(status 필터·쿼터는 kb.domain이 적용).
+  query_tags는 고정값이다.
+- chunks·documents·history·related: fixture에서 조회한다. related fixture가 없는 청크는 빈 Related.
+"""
 from collections.abc import Iterable
 
 from kb.dummy import fixtures

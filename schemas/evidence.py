@@ -2,7 +2,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from schemas.enums import STATUS_FIELD_DESCRIPTION, LawArea, Outcome, Party, ProcessingType, SourceType, Status
+from schemas.enums import LawArea, Outcome, Party, ProcessingType, SourceType, Status
 
 
 class Evidence(BaseModel):
@@ -28,7 +28,7 @@ class Evidence(BaseModel):
     published_date: date | None = None
     decision_date: date | None = None
     cited_articles: list[str] = []
-    status: Status = Field(description=STATUS_FIELD_DESCRIPTION)
+    status: Status = Field(description="근거 버전의 상태. 값의 의미는 Status 스키마(schemas.enums.Status)를 따른다.")
     processing_types: list[ProcessingType] = []
     obligated_parties: list[Party] = []
     outcome: Outcome | None = None

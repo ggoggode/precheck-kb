@@ -77,4 +77,3 @@ processing_types[], obligated_parties[], outcome?, score?, url?
 - Classifier: returns `classify.json`; known `counterparty_use` (delegated_only|own_use) resolves the fixture branch with `decided_by=rule` and a fixed reason → replace with rule/LLM classification
 - Topic values: `query` for no_evidence; issue type or `"undetermined"` for citation_not_in_evidence → replace with real issue descriptions
 - Jobs: in-memory, no files stored, `status=done` at once, `chunk_count=12`, fixed `changed_articles` for law_sync, `law_codes` ignored, seed `job_sample_failed` (document, failed, stage=embed), reset on restart → replace with DB + worker
-- OpenAPI descriptions that mention fixtures/dummy → rewrite when real (kept now: OpenAPI must not change)

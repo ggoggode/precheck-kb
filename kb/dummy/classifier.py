@@ -1,4 +1,4 @@
-"""더미 Classifier: fixture 판정 결과를 돌려준다. 실제 구현 시 교체.
+"""더미 Classifier: kb/data/classify.json 판정 결과를 돌려준다. 실제 구현(룰·LLM)으로 교체할 때 제거한다.
 
 branch 확정은 더미 전용 메커니즘이다. 계약은 "결정 슬롯을 알면 type 확정, branches 없음"뿐이다.
 topic 값(query, 유형 이름, "undetermined")도 더미 전용이다.

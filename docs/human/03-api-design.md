@@ -75,14 +75,20 @@
 - 404 `NOT_FOUND`: 없는 chunk_id, article_key, job_id.
 - `HTTP_ERROR`: 그 밖의 HTTP 에러(예: 405)에 쓰는 대체 코드.
 
-## 더미 동작 범위
+## 계약 규칙과 더미 전용 동작
 
-아래 외의 로직은 넣지 않는다.
-- `/search`: status(current·pending) → source_types로 거름 → source_type별 score 내림차순 → `top_k_per_source`개씩. `query_tags`는 고정값, `as_of`는 무시한다.
-- `/classify`:
-  1. 근거가 비면 `insufficient_evidence`, `issues=[]`, `insufficient=[{topic: query, reason: no_evidence}]`.
-  2. `counterparty_use`가 `delegated_only`이면 entrust, `own_use`이면 provide로 확정한다(`branches=[]`, `decided_by=rule`, reason 갱신).
-  3. 인용 검증(계획된 동작): 입력에 없는 chunk_id를 인용에서 뺀다. 인용이 남지 않은 쟁점은 `insufficient`(`citation_not_in_evidence`)로 옮기고, 인용이 남지 않은 법적 요구사항은 버린다. 쟁점이 하나도 남지 않으면 `insufficient_evidence`.
-  4. 남은 인용 근거의 source_type으로 `evidence_strength`를 규칙대로 다시 계산한다. source_type은 입력 근거에 있으면 그 값을, 없으면 fixture 값을 쓴다. 규칙이 정의하지 않은 조합이면 fixture 값을 유지한다.
-- 조회(chunks, documents, history, related)는 fixture에서 읽는다.
-- 적재는 파일을 저장하지 않고 메모리 job만 만든다(status=done, chunk_count 고정, law_sync는 changed_articles 고정). 서버를 재시작하면 job은 초기화되고, 실패 예시 `job_sample_failed`만 남는다.
+**계약 규칙** (`kb/domain.py`): 실제 구현도 그대로 따른다.
+- `/search`: status(current·pending) → source_types로 거름 → source_type별 score 내림차순 → `top_k_per_source`개씩.
+- `/classify`
+  - 근거가 비면 `insufficient_evidence`, `issues=[]`, `insufficient`에 `no_evidence` 1건.
+  - 인용 검증: 입력에 없는 chunk_id를 인용에서 뺀다. 인용이 남지 않은 쟁점은 `insufficient`(`citation_not_in_evidence`)로 옮기고, 인용이 남지 않은 법적 요구사항은 버린다. 쟁점이 하나도 남지 않으면 `insufficient_evidence`.
+  - 남은 인용 근거의 source_type으로 `evidence_strength`를 규칙대로 다시 계산한다. source_type은 입력 근거에 있으면 그 값, 없으면 저장소 값을 쓴다. 규칙이 정의하지 않은 조합이면 기존 값을 유지한다.
+  - 결정 슬롯을 알면 쟁점의 type이 확정되고 branches가 없다. `type=null`과 branches는 슬롯을 모를 때만 나온다.
+  - `insufficient.topic`은 사람이 읽을 수 있는 쟁점 설명(문자열)이다.
+- history: 항 키는 조 키로 자른다.
+
+**더미 전용 동작** (`kb/dummy/`): 실제 구현으로 교체할 때 제거한다.
+- 조회는 fixture에서 읽는다. 검색 후보는 fixture 전체이고, `query_tags`는 고정값이며, `query`·`slots`·`as_of`는 무시한다.
+- 판정은 `classify.json`을 돌려준다. `counterparty_use`가 `delegated_only`면 entrust, `own_use`면 provide로 fixture 분기를 확정한다(`decided_by=rule`, 고정 reason).
+- topic 값: 근거가 없으면 query, 인용이 빠진 쟁점은 유형 이름 또는 `"undetermined"`.
+- 적재는 파일을 저장하지 않고 메모리 job만 만든다(바로 done, chunk_count 고정, law_sync는 changed_articles 고정, law_codes 무시). 서버를 재시작하면 job은 초기화되고 실패 예시 `job_sample_failed`만 남는다.

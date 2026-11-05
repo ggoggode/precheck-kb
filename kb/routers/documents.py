@@ -1,20 +1,19 @@
-import uuid
 from datetime import date
 
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 
-from kb import store
-from kb.errors import new_request_id
-from kb.fixtures import documents
-from schemas import DocumentAccepted, DocumentInfo, ErrorResponse, JobKind, LawArea, SourceType, UploadSourceType
+from kb import service
+from kb.deps import get_job_service, get_repository
+from kb.ports import DocumentUpload, EvidenceRepository, JobService
+from schemas import DocumentAccepted, DocumentInfo, ErrorResponse, LawArea, SourceType, UploadSourceType
 
 router = APIRouter(prefix="/kb", tags=["kb"])
 
 
 @router.get("/documents", response_model=list[DocumentInfo], responses={400: {"model": ErrorResponse}})
-def list_documents(source_type: SourceType | None = None) -> list[DocumentInfo]:
+def list_documents(source_type: SourceType | None = None, repo: EvidenceRepository = Depends(get_repository)) -> list[DocumentInfo]:
     """fixture 문서 목록. source_type이 있으면 그 값으로 거른다."""
-    return [d for d in documents() if source_type is None or d.source_type == source_type]
+    return service.list_documents(source_type, repo)
 
 
 @router.post(
@@ -31,7 +30,11 @@ def upload_document(
     published_date: date = Form(...),
     source_url: str | None = Form(None),
     exclude_ids: str | None = Form(None, description="쉼표로 구분한 문자열"),
+    jobs: JobService = Depends(get_job_service),
 ) -> DocumentAccepted:
     """더미: 파일을 저장하지 않고 메모리 job만 만든다(status=done)."""
-    job = store.create_job(JobKind.document)
-    return DocumentAccepted(document_id=f"DOC_{uuid.uuid4().hex[:12]}", job_id=job.job_id, request_id=new_request_id())
+    upload = DocumentUpload(
+        filename=file.filename, file=file.file, title=title, source_type=SourceType(source_type),
+        law_area=law_area, published_date=published_date, source_url=source_url, exclude_ids=exclude_ids,
+    )
+    return service.upload_document(upload, jobs)

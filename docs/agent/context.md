@@ -15,10 +15,11 @@ Purpose: PreCheck part 1 dummy server (privacy-processing pre-check assistant fo
 - [provisional] `GET /kb/articles/{article_key}/history`, `GET /kb/chunks/{chunk_id}/related`
 
 ## Directory map
-- `schemas/`: shared Pydantic models (enums, evidence, classify, api, kb). Other parts import these.
-- `kb/main.py`: app, OpenAPI (422 removed). `kb/errors.py`: error handlers. `kb/routers/`: endpoints
-- `kb/fixtures.py` + `kb/data/*.json`: source for every lookup. `kb/store.py`: in-memory jobs (reset on restart)
-- `tests/test_contract.py`: contract and fixture-integrity tests
+- `schemas/`: shared Pydantic contract (enums, evidence, classify, api, kb). Other parts import these. No FastAPI/kb imports
+- `kb/routers/`: thin HTTP layer (parse → `kb/service.py` → response). `kb/service.py`: use cases (ports + domain)
+- `kb/domain.py`: contract rules. `kb/ports.py`: Protocols. `kb/deps.py`: implementation choice (`KB_MODE`)
+- `kb/dummy/` + `kb/data/*.json`: dummy implementations and fixtures. `kb/errors.py`, `kb/main.py`: errors, app/OpenAPI
+- `tests/contract/`: any implementation must pass. `tests/dummy/` (marker `dummy`): fixture values, skipped when `KB_MODE != dummy`
 
 ## Commands
 - install: `python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt` (runtime only: `requirements.txt`)
@@ -33,7 +34,8 @@ Purpose: PreCheck part 1 dummy server (privacy-processing pre-check assistant fo
 - Mark history and related `[provisional]` in OpenAPI, README, and docs
 
 ## MUST NOT
-- Add logic beyond contract.md "Dummy behavior"
+- Add dummy logic beyond contract.md "Dummy-only behavior"; put contract rules in `kb/domain.py`, never in routers or `kb/dummy/`
+- Make `tests/contract/` depend on fixture values (those go in `tests/dummy/`)
 - Define `Slots` or `LabeledEvidence` models (other parts own them). slots = dict, evidence input = `EvidenceRef` (chunk_id + extra=allow)
 - Return permitted/not permitted from `/classify`, or a classification from `/search`
 - Add the `internal` source_type or any company documents to the KB

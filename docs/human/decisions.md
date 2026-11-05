@@ -46,3 +46,7 @@
 | 36 | 2026-11-05 | related의 `cases[].outcome`, `cases[].decision_date`를 null 불가로 변경 | 전체 범위 명세에 맞춤(재확인 중 발견) | 미정 (TBD) | 미정 (TBD) | 확정 |
 | 37 | 2026-11-05 | `/classify` 인용 검증 후 남은 인용 근거의 source_type으로 `evidence_strength` 재계산(입력 근거 우선, 없으면 fixture). 규칙에 없는 조합은 fixture 값 유지 | 인용이 줄어도 strong이 남는 불변식 위반 해소(감사 후 결정) | 미정 (TBD) | 미정 (TBD) | 확정 |
 | 38 | 2026-11-05 | `POST /kb/laws/sync` body 생략 허용. 생략 = 등록된 법령 전체 | 확인 후 유지 결정 | 미정 (TBD) | 미정 (TBD) | 확정 |
+| 39 | 2026-11-05 | 테스트를 `tests/contract`(구현 무관)와 `tests/dummy`(fixture 값, marker `dummy`)로 분리 | 자체 리뷰 결과(교체 시 계약 테스트가 깨짐) | 미정 (TBD) | 미정 (TBD) | 확정 |
+| 40 | 2026-11-05 | 계약 규칙은 `kb/domain.py`, 교체 지점은 `kb/ports.py`(Protocol 3개), 구현 선택은 `kb/deps.py`(`KB_MODE`), 더미는 `kb/dummy/`. 라우터는 service 호출만 | 자체 리뷰 결과(교체 시 라우터 6개 수정 필요) | 미정 (TBD) | 미정 (TBD) | 확정 |
+| 41 | 2026-11-05 | 계약: `type=null`과 branches는 결정 슬롯을 모를 때만, 슬롯을 알면 type 확정·branches 없음. fixture 분기 확정 방식은 더미 전용 | 자체 리뷰 답변 | 미정 (TBD) | 미정 (TBD) | 확정 |
+| 42 | 2026-11-05 | 계약: `insufficient.topic`은 사람이 읽을 수 있는 쟁점 설명(문자열). 구체 값(query, 유형 이름)은 더미 전용 | 자체 리뷰 답변 | 미정 (TBD) | 미정 (TBD) | 확정 |

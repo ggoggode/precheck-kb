@@ -1,11 +1,11 @@
-"""fixture 로더. 더미 서버의 모든 조회 응답 원천."""
+"""더미 fixture 로더 (kb/data/*.json). 더미 구현에서만 쓴다."""
 import json
 from functools import cache
 from pathlib import Path
 
 from schemas import ClassifyResult, DocumentInfo, Evidence, HistoryEntry, Related
 
-DATA = Path(__file__).resolve().parent / "data"
+DATA = Path(__file__).resolve().parent.parent / "data"
 
 
 def _load(name: str):

@@ -54,22 +54,27 @@ processing_types[], obligated_parties[], outcome?, score?, url?
 - 404 `NOT_FOUND`: unknown chunk_id, article_key, or job_id
 - `HTTP_ERROR`: fallback code for other HTTP errors (e.g. 405)
 
-## Invariants
-- `cited_chunk_ids` ⊆ input evidence chunk_ids. All fixture cross-references resolve to `evidences.json`
+## Invariants (any implementation; checked by `tests/contract/`)
+- `cited_chunk_ids` ⊆ input evidence chunk_ids. Every id returned by related/history resolves via `/kb/chunks/{id}`
 - Amendment comparison is article-level (`{LAW}:{article}`); current chunks of the same article share `amended_date`
 - `status` is computed by part 1 as of `as_of`. `/search` returns only `current`/`pending`; `superseded`/`repealed` only via `/kb/chunks/{id}` and history
 - `query_tags` are not a classification. `/classify` never returns permitted/not permitted. `legal_requirements` = what the law requires
-- `risk_factors` never duplicate processing_type values. `branches` are per issue; `type=null` ⇔ branches non-empty
-- evidence_strength: strong = law + (guide|case) · moderate = law only | guide + case · weak = case or qa only
+- `risk_factors` never duplicate processing_type values. `branches` are per issue
+- `type=null` with non-empty branches only when the deciding slot is unknown; a known slot → resolved type, no branches
+- `insufficient.topic` is a human-readable issue description (string)
 - `status=insufficient_evidence` → `issues=[]`
 - source_type has no `internal`; the KB holds no company documents
 
-## Dummy behavior (anything else is forbidden)
-- /search: keep status ∈ {current, pending} → filter by source_types → score desc per source_type → top_k_per_source each. query_tags fixed, as_of ignored
-- /classify, in order:
-  1. Empty evidences_with_labels → `insufficient_evidence`, `issues=[]`, `insufficient=[{topic: query, reason: no_evidence}]`
-  2. `slots.counterparty_use` ∈ {delegated_only, own_use} → the type=null issue takes the branch type, `branches=[]`, `decided_by=rule`, reason updated
-  3. Citation verification: drop cited ids not in input. Issue left with none → `insufficient {topic: type or "undetermined", reason: citation_not_in_evidence}`. Legal_requirement left with none → dropped. No issues left → `insufficient_evidence`
-  4. Recompute evidence_strength by the rule from the remaining cited chunks' source_type (input evidence field first, else fixture by chunk_id). Combination the rule does not define → keep fixture value
-- Lookups (chunks, documents, history, related) read fixtures
-- Ingest stores no files; creates an in-memory job: status=done, chunk_count=12, changed_articles fixed for law_sync. Seed job `job_sample_failed` (document, failed, stage=embed). Reset on restart
+## Contract rules (`kb/domain.py`, reused by every implementation)
+- search: keep status ∈ {current, pending} → filter by `filters.source_types` → score desc per source_type → `top_k_per_source` each
+- empty `evidences_with_labels` → `insufficient_evidence`, `issues=[]`, one `insufficient` with `reason=no_evidence`
+- citation verification: drop cited ids not in input. Issue left with none → `insufficient` (`citation_not_in_evidence`). Legal requirement left with none → dropped. No issues left → `insufficient_evidence`
+- evidence_strength recomputed from the remaining cited chunks' source_type (input evidence field first, else repository): strong = law + (guide|case) · moderate = law only | guide + case · weak = case or qa only. Undefined combination → keep the classifier's value
+- history: paragraph key truncated to article key
+
+## Dummy-only behavior (`kb/dummy/`; remove/replace when real)
+- Repository: fixture `kb/data/*.json`; search candidates = all fixtures, `query_tags` fixed, `query`/`slots`/`as_of` ignored → replace with retrieval + `as_of` status
+- Classifier: returns `classify.json`; known `counterparty_use` (delegated_only|own_use) resolves the fixture branch with `decided_by=rule` and a fixed reason → replace with rule/LLM classification
+- Topic values: `query` for no_evidence; issue type or `"undetermined"` for citation_not_in_evidence → replace with real issue descriptions
+- Jobs: in-memory, no files stored, `status=done` at once, `chunk_count=12`, fixed `changed_articles` for law_sync, `law_codes` ignored, seed `job_sample_failed` (document, failed, stage=embed), reset on restart → replace with DB + worker
+- OpenAPI descriptions that mention fixtures/dummy → rewrite when real (kept now: OpenAPI must not change)

@@ -50,3 +50,7 @@
 | 40 | 2026-11-05 | 계약 규칙은 `kb/domain.py`, 교체 지점은 `kb/ports.py`(Protocol 3개), 구현 선택은 `kb/deps.py`(`KB_MODE`), 더미는 `kb/dummy/`. 라우터는 service 호출만 | 자체 리뷰 결과(교체 시 라우터 6개 수정 필요) | 미정 (TBD) | 미정 (TBD) | 확정 |
 | 41 | 2026-11-05 | 계약: `type=null`과 branches는 결정 슬롯을 모를 때만, 슬롯을 알면 type 확정·branches 없음. fixture 분기 확정 방식은 더미 전용 | 자체 리뷰 답변 | 미정 (TBD) | 미정 (TBD) | 확정 |
 | 42 | 2026-11-05 | 계약: `insufficient.topic`은 사람이 읽을 수 있는 쟁점 설명(문자열). 구체 값(query, 유형 이름)은 더미 전용 | 자체 리뷰 답변 | 미정 (TBD) | 미정 (TBD) | 확정 |
+| 43 | 2026-11-05 | request_id는 `kb/observability.resolve_request_id` 한 곳에서. 구간 시간은 요청마다 JSON 로그 한 줄(응답 필드·계약 아님). 이후 `kb.request_logs`에 저장 | 자체 리뷰 답변 | 미정 (TBD) | 미정 (TBD) | 확정 |
+| 44 | 2026-11-05 | 저장소 매핑: chunks에 processing_types(text[])·obligated_parties(text[])·outcome(text), 위임은 article_versions.delegated_from, cited_articles는 chunk_citations | 스키마 설계에서 이미 결정됨(자체 리뷰 답변) | 미정 (TBD) | 미정 (TBD) | 확정 |
+| 45 | 2026-11-05 | provisional 확정 조건: history = 법령 API 조별 개정 데이터 검증. related = 위임 데이터(3단 비교) 사용 가능 + 사례 인용 추출 사용 가능. related는 P2라 빠질 수 있음 | 자체 리뷰 답변 | 미정 (TBD) | 미정 (TBD) | 확정 |
+| 46 | 2026-11-05 | OpenAPI 설명 문구를 `kb/api_text.py`로 이동(문구는 유지). 더미 문구 수정은 OpenAPI 변경이라 보류 | API·OpenAPI를 바꾸지 않는다는 규칙 | 미정 (TBD) | 미정 (TBD) | 확정 |

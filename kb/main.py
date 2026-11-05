@@ -2,6 +2,7 @@
 from fastapi import FastAPI
 
 from kb import errors
+from kb.observability import timing_middleware
 from kb.routers import chunks, classify, documents, jobs, laws, search
 
 app = FastAPI(
@@ -13,6 +14,7 @@ app = FastAPI(
     ),
 )
 errors.install(app)
+app.middleware("http")(timing_middleware)
 app.include_router(search.router)
 app.include_router(classify.router)
 app.include_router(chunks.router)

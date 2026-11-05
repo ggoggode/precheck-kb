@@ -1,20 +1,15 @@
 """에러 형식: {"error": {code, message, request_id}}. 422는 400 INVALID_INPUT으로 대체."""
-import uuid
-
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from kb.observability import resolve_request_id
 from schemas import ErrorBody, ErrorResponse
 
 
-def new_request_id() -> str:
-    return uuid.uuid4().hex
-
-
 def error_response(status: int, code: str, message: str, request_id: str | None) -> JSONResponse:
-    body = ErrorResponse(error=ErrorBody(code=code, message=message, request_id=request_id or new_request_id()))
+    body = ErrorResponse(error=ErrorBody(code=code, message=message, request_id=resolve_request_id(request_id)))
     return JSONResponse(status_code=status, content=body.model_dump(mode="json"))
 
 

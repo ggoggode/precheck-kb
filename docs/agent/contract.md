@@ -29,8 +29,8 @@ processing_types[], obligated_parties[], outcome?, score?, url?
 
 ## KB models
 - DocumentInfo `{document_id, title, source_type, law_area, version, published_date, status}`. document_id = `{CODE}@v{version}`
-- HistoryEntry [provisional] `{version, effective_date, amended_date, status, chunk_id}`
-- Related [provisional] `{delegated: chunk_id[], guide_sections: chunk_id[], cases: [{chunk_id, source_type, outcome, decision_date}]}`
+- HistoryEntry [provisional] `{version, effective_date, amended_date, status, chunk_id}`. Confirmed when per-article amendment data from the law API is verified
+- Related [provisional, P2: may be dropped] `{delegated: chunk_id[], guide_sections: chunk_id[], cases: [{chunk_id, source_type, outcome, decision_date}]}`. Confirmed when (1) delegation data is available from the law API (3-way comparison) and (2) case citation extraction is usable
 - Job `{job_id, kind, status, stage?, chunk_count?, changed_articles?, error?}`: stage only when running/failed; changed_articles only for law_sync
 
 ## Endpoints

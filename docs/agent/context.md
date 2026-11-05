@@ -21,6 +21,22 @@ Purpose: PreCheck part 1 dummy server (privacy-processing pre-check assistant fo
 - `kb/dummy/` + `kb/data/*.json`: dummy implementations and fixtures. `kb/errors.py`, `kb/main.py`: errors, app/OpenAPI
 - `tests/contract/`: any implementation must pass. `tests/dummy/` (marker `dummy`): fixture values, skipped when `KB_MODE != dummy`
 
+## Seam map (dummy → real)
+| implement | wired in | keep passing |
+|---|---|---|
+| `EvidenceRepository` (search candidates + lookups) | `kb/deps.py:get_repository` | `tests/contract/` |
+| `Classifier` (raw result; topics) | `kb/deps.py:get_classifier` | `tests/contract/` |
+| `JobService` (ingest + job status) | `kb/deps.py:get_job_service` | `tests/contract/` |
+- Add a branch for the new `KB_MODE` value. Do not edit routers, `schemas/`, `kb/domain.py`, or `tests/contract/`; delete/replace `tests/dummy/` for the new mode
+- request_id: only `kb/observability.resolve_request_id`. Stage timings: `with stage(name)` → one JSON log line per request (`kb.request` logger; later `kb.request_logs`). Not a response field
+
+## Storage mapping (planned schema)
+- chunks: chunk_id, text, section_path, article, article_key, processing_types (text[]), obligated_parties (text[]), outcome (text)
+- documents: source_type, source_title, law_area, published_date, url, version, status (guide/qa editions); decision_date for cases
+- article_versions: effective_date, amended_date, version; `delegated_from` → related.delegated
+- chunk_citations: cited_articles; reverse lookup → related.guide_sections, related.cases
+- Ingest-time metadata required: article_key, section_path, effective_date, amended_date, cited_articles, processing_types, obligated_parties, outcome, decision_date. Computed at query time: status (as_of), score
+
 ## Commands
 - install: `python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt` (runtime only: `requirements.txt`)
 - test: `.venv/bin/python -m pytest -q`; single test: `.venv/bin/python -m pytest -q tests/test_contract.py::test_get_chunk`

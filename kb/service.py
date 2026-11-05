@@ -1,6 +1,7 @@
 """유스케이스: 포트를 호출하고 계약 규칙(kb.domain)을 적용한다. 더미·실제 구현 공용."""
 from kb import domain
-from kb.errors import NotFoundError, new_request_id
+from kb.errors import NotFoundError
+from kb.observability import resolve_request_id, stage
 from kb.ports import Classifier, DocumentUpload, EvidenceRepository, JobService
 from schemas import (
     ClassifyRequest,
@@ -20,21 +21,27 @@ from schemas import (
 
 
 def search(req: SearchRequest, repo: EvidenceRepository) -> SearchResponse:
-    hits = repo.search(req)
-    picked = domain.select_search_results(hits.candidates, req.filters, req.top_k_per_source)
-    return SearchResponse(query_tags=hits.query_tags, evidences=picked, request_id=req.request_id or new_request_id())
+    rid = resolve_request_id(req.request_id)
+    with stage("retrieve"):
+        hits = repo.search(req)
+    with stage("select"):
+        picked = domain.select_search_results(hits.candidates, req.filters, req.top_k_per_source)
+    return SearchResponse(query_tags=hits.query_tags, evidences=picked, request_id=rid)
 
 
 def classify(req: ClassifyRequest, classifier: Classifier, repo: EvidenceRepository) -> ClassifyResponse:
-    rid = req.request_id or new_request_id()
+    rid = resolve_request_id(req.request_id)
     if not req.evidences_with_labels:
         result = domain.no_evidence_result(classifier.no_evidence_topic(req))
         return ClassifyResponse(**result.model_dump(), request_id=rid)
     input_ids = {e.chunk_id for e in req.evidences_with_labels}
-    result = domain.verify_citations(classifier.classify(req), input_ids, classifier.issue_topic)
-    cited = {c for i in result.issues for c in i.cited_chunk_ids}
-    types = domain.input_source_types(req.evidences_with_labels, repo.source_types(cited))
-    result = domain.recompute_strength(result, types)
+    with stage("classify"):
+        raw = classifier.classify(req)
+    with stage("verify_citations"):
+        result = domain.verify_citations(raw, input_ids, classifier.issue_topic)
+        cited = {c for i in result.issues for c in i.cited_chunk_ids}
+        types = domain.input_source_types(req.evidences_with_labels, repo.source_types(cited))
+        result = domain.recompute_strength(result, types)
     return ClassifyResponse(**result.model_dump(), request_id=rid)
 
 
@@ -66,12 +73,17 @@ def list_documents(source_type: SourceType | None, repo: EvidenceRepository) -> 
 
 
 def sync_laws(req: LawSyncRequest | None, jobs: JobService) -> JobAccepted:
-    return JobAccepted(job_id=jobs.sync_laws(req).job_id, request_id=new_request_id())
+    rid = resolve_request_id()
+    with stage("ingest"):
+        job = jobs.sync_laws(req)
+    return JobAccepted(job_id=job.job_id, request_id=rid)
 
 
 def upload_document(upload: DocumentUpload, jobs: JobService) -> DocumentAccepted:
-    document_id, job = jobs.upload_document(upload)
-    return DocumentAccepted(document_id=document_id, job_id=job.job_id, request_id=new_request_id())
+    rid = resolve_request_id()
+    with stage("ingest"):
+        document_id, job = jobs.upload_document(upload)
+    return DocumentAccepted(document_id=document_id, job_id=job.job_id, request_id=rid)
 
 
 def get_job(job_id: str, jobs: JobService) -> Job:

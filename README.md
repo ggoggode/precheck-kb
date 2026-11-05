@@ -25,7 +25,9 @@ PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점
 | `GET /kb/jobs/{job_id}` | 적재 job 상태 |
 | `GET /health` | 헬스체크 |
 
-[provisional] API는 법령 API를 확인한 뒤 형식이 바뀔 수 있다.
+[provisional] API는 법령 API를 확인한 뒤 형식이 바뀔 수 있다. 확정 조건은 다음과 같다.
+- history: 법령 API의 조별 개정 데이터를 검증하면 확정한다.
+- related: (1) 법령 API에서 위임 데이터(3단 비교)를 쓸 수 있고, (2) 사례 인용 추출이 쓸 만한 수준이 되면 확정한다. 우선순위 P2라 빠질 수 있다.
 
 계약은 `schemas/`(Pydantic)가 기준이다. 다른 파트는 `from schemas import Evidence, ClassifyResult, ...`로 가져다 쓴다.
 요약은 [docs/agent/contract.md](docs/agent/contract.md), 설계 이유는 [docs/human/](docs/human/)에 있다.

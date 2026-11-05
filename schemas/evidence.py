@@ -2,7 +2,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from schemas.enums import LawArea, Outcome, Party, ProcessingType, SourceType, Status
+from schemas.enums import STATUS_FIELD_DESCRIPTION, LawArea, Outcome, Party, ProcessingType, SourceType, Status
 
 
 class Evidence(BaseModel):
@@ -28,13 +28,7 @@ class Evidence(BaseModel):
     published_date: date | None = None
     decision_date: date | None = None
     cited_articles: list[str] = []
-    status: Status = Field(
-        description=(
-            "current=유효한 최신 버전, pending=시행 전, "
-            "superseded=새 버전으로 대체됨(개정 전 조문·이전 판 안내서), "
-            "repealed=조문 삭제 또는 법령 폐지. /search는 current·pending만 반환"
-        )
-    )
+    status: Status = Field(description=STATUS_FIELD_DESCRIPTION)
     processing_types: list[ProcessingType] = []
     obligated_parties: list[Party] = []
     outcome: Outcome | None = None

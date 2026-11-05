@@ -16,5 +16,5 @@
 
 - **소스별 쿼터**: `/search`의 `top_k_per_source`.
 - **룰 선처리 후 LLM**: 응답의 `decided_by`(rule | llm).
-- **인용 검증**: 더미 `/classify`가 이미 수행한다. 입력에 없는 인용은 빼고, 인용이 남지 않으면 `citation_not_in_evidence`로 돌려준다.
+- **인용 검증**: 계약 규칙(`kb/domain.py`)이며 더미도 이 규칙을 따른다. 입력에 없는 인용은 빼고, 인용이 남지 않으면 `citation_not_in_evidence`로 돌려준다.
 - **조문 번호 직접 조회**: 키 형식은 `article_key`(`PIPA:17:1`)다.

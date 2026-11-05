@@ -61,7 +61,7 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    actor A as 운영자
+    actor A as 적재 호출자
     participant P1 as 1번 precheck-kb
 
     A->>P1: POST /kb/laws/sync {law_codes?} (생략 = 등록된 법령 전체)

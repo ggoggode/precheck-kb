@@ -3,7 +3,7 @@ from enum import StrEnum
 __all__ = [
     "ProcessingType", "RiskFactor", "SourceType", "LawArea", "Status", "Outcome",
     "Party", "EvidenceStrength", "DecidedBy", "ClassifyStatus", "InsufficientReason",
-    "JobKind", "JobStatus", "JobStage",
+    "JobKind", "JobStatus", "JobStage", "STATUS_FIELD_DESCRIPTION",
 ]
 
 
@@ -59,6 +59,14 @@ class Status(StrEnum):
     repealed = "repealed"
     pending = "pending"
     superseded = "superseded"
+
+
+# Evidence.status 필드 설명. 의미의 원본은 위 Status docstring이며, 바꿀 때 둘을 함께 고친다.
+STATUS_FIELD_DESCRIPTION = (
+    "current=유효한 최신 버전, pending=시행 전, "
+    "superseded=새 버전으로 대체됨(개정 전 조문·이전 판 안내서), "
+    "repealed=조문 삭제 또는 법령 폐지. /search는 current·pending만 반환"
+)
 
 
 class Outcome(StrEnum):

@@ -13,7 +13,7 @@
       "type": null,
       "reason": "[DUMMY] 카드사가 응모자 정보를 자기 목적으로 쓰는지, 이벤트 업무만 대신하는지에 따라 제공과 위탁이 갈린다.",
       "decided_by": "llm",
-      "cited_chunk_ids": ["PIPA:17:1@v2023-09-15", "PIPA:26:1@v2023-09-15", "GUIDE_UNIFIED:3-2@v2025-07", "PREC:2016do13263"],
+      "cited_chunk_ids": ["PIPA:17:1@v2023-09-15", "PIPA:26:1@v2023-09-15", "GUIDE_UNIFIED:3-2@v2025-07", "PREC:2016do13263:s2"],
       "evidence_strength": "strong",
       "branches": [
         {"if": {"counterparty_use": "delegated_only"}, "type": "entrust"},

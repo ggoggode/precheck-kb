@@ -1,5 +1,5 @@
 """교체 지점(seam). 실제 구현은 이 Protocol을 구현하고 kb/deps.py에서 연결한다."""
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import BinaryIO, Protocol
@@ -46,6 +46,15 @@ class EvidenceRepository(Protocol):
     def list_documents(self, source_type: SourceType | None) -> list[DocumentInfo]: ...
     def history(self, article: str) -> list[HistoryEntry] | None: ...  # None = 없는 조
     def related(self, chunk_id: str) -> Related: ...  # 청크 존재 여부는 호출 쪽에서 확인
+
+
+class Embedder(Protocol):
+    """Text → vector. `model` is the chunk_embeddings.model key; vectors have length `dim`."""
+
+    model: str
+    dim: int
+
+    def embed(self, texts: Sequence[str]) -> list[list[float]]: ...
 
 
 class Classifier(Protocol):

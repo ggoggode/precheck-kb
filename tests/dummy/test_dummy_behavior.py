@@ -91,18 +91,18 @@ def test_classify_citation_filter_fixture_values():
 
 
 def test_classify_no_issue_left_topics():
-    res = ClassifyResponse.model_validate(classify(["QA:2024-015@v2024-12"]))
+    res = ClassifyResponse.model_validate(classify(["QA:015@v2024-12"]))
     assert res.status == "insufficient_evidence" and res.issues == [] and res.legal_requirements == []
     assert {x.topic for x in res.insufficient} == {"collect_use", "undetermined", "ad_message"}
 
 
 def test_classify_strength_prefers_input_source_type():
     body = client.post("/classify", json={"query": QUERY, "slots": {}, "evidences_with_labels": [
-        {"chunk_id": "PREC:2016do13263", "source_type": "precedent"}]}).json()
+        {"chunk_id": "PREC:2016do13263:s2", "source_type": "precedent"}]}).json()
     assert [(i["type"], i["evidence_strength"]) for i in body["issues"]] == [(None, "weak")]
 
 
-@pytest.mark.parametrize("ids", [["PIPA:15:1@v2023-09-15"], ["NETWORK_ACT:50:1@v2024-01-01", "PREC:2016do13263"]])
+@pytest.mark.parametrize("ids", [["PIPA:15:1@v2023-09-15"], ["NETWORK_ACT:50:1@v2024-01-01", "PREC:2016do13263:s2"]])
 def test_classify_fixture_subsets_cited_within_input(ids):
     assert set(all_cited(classify(ids))) <= set(ids)
 

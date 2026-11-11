@@ -218,3 +218,20 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# env
+.env
+
+# data rule: pipeline outputs are rebuilt by `python -m ingest`.
+# Committed: data/sources.yaml, data/tags/, data/eval/
+/data/raw/
+/data/parsed/
+/data/chunks/
+/data/eval/results/
+
+# local-only docs (design notes, agent context); never committed
+/docs/
+
+.idea/
+
+CLAUDE.md

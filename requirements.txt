@@ -4,3 +4,7 @@ pydantic==2.14.2
 pydantic_core==2.50.2
 uvicorn==0.54.0
 python-multipart==0.0.33
+psycopg[binary]==3.3.8
+httpx==0.28.1
+PyYAML==6.0.3
+PyMuPDF==1.28.2

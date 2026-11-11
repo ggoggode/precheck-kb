@@ -7,7 +7,11 @@ APP = (
 )
 SEARCH = (
     "근거 검색. status가 current·pending인 근거만 대상으로, filters.source_types로 거른 뒤 "
-    "source_type별 score 내림차순으로 top_k_per_source개를 돌려준다. 판정하지 않는다(query_tags는 판정 결과가 아니다)."
+    "source_type별 검색 순위(실제 모드: 벡터 + 인용 확장의 RRF, 더미: score)로 top_k_per_source개를 고른다. "
+    "law·decree는 한 조당 최대 2개이고, 넘치는 청크는 건너뛰어 다음 조로 채운다. 응답은 소스별 순위를 교차 배치한다"
+    "(각 소스 1위들, 그다음 2위들 …). 같은 자리끼리는 law > decree > notice > guide > qa > decision·dispute·precedent, "
+    "그다음 순위, chunk_id 순이다. score는 질의와의 코사인 유사도라 응답은 score 순이 아니다. "
+    "판정하지 않는다(query_tags는 판정 결과가 아니다)."
 )
 CLASSIFY = (
     "처리 유형·이탈 요인·법적 요구사항·분기 판정. 가능/불가는 말하지 않는다. "

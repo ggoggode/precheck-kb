@@ -22,20 +22,56 @@ from schemas.evidence import Evidence
 SEARCHABLE_STATUSES = frozenset({Status.current, Status.pending})
 LAW = frozenset({SourceType.law, SourceType.decree, SourceType.notice})
 CASE = frozenset({SourceType.decision, SourceType.dispute, SourceType.precedent})
+# score 동점일 때 응답 순서: 법령 > 시행령(> 고시) > 안내서 > 질의응답 > 사례(결정·분쟁조정·판례 같은 순위)
+SOURCE_TIE_RANK = {
+    SourceType.law: 0, SourceType.decree: 1, SourceType.notice: 2, SourceType.guide: 3, SourceType.qa: 4,
+    SourceType.decision: 5, SourceType.dispute: 5, SourceType.precedent: 5,
+}
 
 
 # ---- search ----
-def select_search_results(candidates: Iterable[Evidence], filters: SearchFilters | None, top_k_per_source: int) -> list[Evidence]:
-    """status(current|pending) → source_types 필터 → source_type별 score 내림차순 top_k_per_source개."""
+# 법령·시행령 결과에서 한 조(article_key를 조로 자른 값)당 최대 청크 수. 넘치면 다음 조로 쿼터를 채운다
+MAX_PER_ARTICLE = 2
+DIVERSE_TYPES = frozenset({SourceType.law, SourceType.decree})
+
+
+def select_search_results(candidates: Iterable[Evidence], filters: SearchFilters | None, top_k_per_source: int,
+                          rank: Mapping[str, float] | None = None, *,
+                          max_per_article: int | None = MAX_PER_ARTICLE, interleave: bool = True) -> list[Evidence]:
+    """status(current|pending) → source_types 필터 → source_type별 순위 내림차순으로 top_k_per_source개
+    (law·decree는 조당 max_per_article개까지, 넘치면 다음 조) → 소스 간 교차 배치: 각 소스 1위들, 2위들, …
+    같은 자리끼리는 SOURCE_TIE_RANK(law > decree > notice > guide > qa > 사례), 그다음 순위, chunk_id.
+    순위 = 저장소가 준 rank[chunk_id](v2 실제 모드: RRF 융합 점수), 없으면 score. score 값은 바꾸지 않는다.
+    max_per_article=None·interleave=False는 v2 이전 동작(평가 재현용)."""
+    def key(e: Evidence) -> float:
+        if rank is not None and e.chunk_id in rank:
+            return rank[e.chunk_id]
+        return e.score or 0.0
+
     items = [e for e in candidates if e.status in SEARCHABLE_STATUSES]
     if filters and filters.source_types:
         allowed = set(filters.source_types)
         items = [e for e in items if e.source_type in allowed]
-    items.sort(key=lambda e: (e.source_type, -(e.score or 0.0)))
-    picked: list[Evidence] = []
-    for _, group in groupby(items, key=lambda e: e.source_type):
-        picked.extend(list(group)[:top_k_per_source])
-    return picked
+    items.sort(key=lambda e: (e.source_type, -key(e), e.chunk_id))
+    picked: list[tuple[int, Evidence]] = []  # (position within its source, evidence)
+    for st, group in groupby(items, key=lambda e: e.source_type):
+        per_article: dict[str, int] = {}
+        n = 0
+        for e in group:
+            if n == top_k_per_source:
+                break
+            if max_per_article is not None and st in DIVERSE_TYPES and e.article_key:
+                art = article_of(e.article_key)
+                if per_article.get(art, 0) >= max_per_article:
+                    continue
+                per_article[art] = per_article.get(art, 0) + 1
+            picked.append((n, e))
+            n += 1
+    if interleave:
+        picked.sort(key=lambda pe: (pe[0], SOURCE_TIE_RANK[pe[1].source_type], -key(pe[1]), pe[1].chunk_id))
+    else:
+        picked.sort(key=lambda pe: (-key(pe[1]), SOURCE_TIE_RANK[pe[1].source_type], pe[1].chunk_id))
+    return [e for _, e in picked]
 
 
 # ---- article key ----

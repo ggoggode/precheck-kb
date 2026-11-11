@@ -25,6 +25,8 @@ from schemas import (
 class SearchHits:
     query_tags: list[ProcessingType]
     candidates: list[Evidence]  # 계약 규칙(domain.select_search_results)을 적용하기 전 후보
+    # 정렬 순위(chunk_id → 클수록 앞). None이면 score로 정렬. Evidence.score(코사인)와 따로 둔다
+    rank: dict[str, float] | None = None
 
 
 @dataclass(frozen=True)

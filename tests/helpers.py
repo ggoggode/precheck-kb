@@ -11,6 +11,8 @@ QUERY = "제휴 카드사와 공동 경품 이벤트, 응모자 정보를 카드
 LAW_TYPES = {"law", "decree", "notice"}
 CASE_TYPES = {"decision", "dispute", "precedent"}
 VERSIONED_TYPES = LAW_TYPES | {"guide", "qa"}
+# contract.md: /search 응답 순서의 score 동점 규칙
+SOURCE_TIE_RANK = {"law": 0, "decree": 1, "notice": 2, "guide": 3, "qa": 4, "decision": 5, "dispute": 5, "precedent": 5}
 ARTICLE_KEY = re.compile(r"^[A-Z_]+:\d+(-\d+)?$")
 
 

@@ -22,24 +22,42 @@ def kb(db_url, tmp_path_factory):
     app.dependency_overrides.pop(get_repository, None)
 
 
-def test_search_returns_current_only_with_scores(kb):
+def test_search_returns_current_only_with_cosine_scores_in_rank_order(kb):
     repo, _ = kb
     hits = repo.search(SearchRequest(query="개인정보를 제3자에게 제공", top_k_per_source=20))
-    assert hits.candidates
+    assert hits.candidates and hits.rank is not None  # v2 default: citation expansion
     assert {e.status for e in hits.candidates} == {Status.current}
     assert all(e.chunk_id.endswith(f"@v{NEW}") for e in hits.candidates if e.source_type == SourceType.law)
-    by_type: dict = {}
-    for e in hits.candidates:
-        assert 0 <= e.score <= 1
-        by_type.setdefault(e.source_type, []).append(e.score)
-    assert all(s == sorted(s, reverse=True) for s in by_type.values())
+    assert all(0 <= e.score <= 1 for e in hits.candidates)
+    order = [hits.rank[e.chunk_id] for e in hits.candidates]
+    assert order == sorted(order, reverse=True)
+
+
+def test_citation_expansion_injects_law_chunks_with_their_cosine(kb):
+    from kb.real.repository import PgRepository
+    from kb.real.search_flags import SearchSettings
+
+    repo, _ = kb
+    req = SearchRequest(query="개인정보를 제3자에게 제공", top_k_per_source=1)
+    pool1 = PgRepository(repo._url, repo.embedder, SearchSettings(pool=1))  # vector keeps 1 per source
+    hits = pool1.search(req)
+    base = PgRepository(repo._url, repo.embedder, SearchSettings.baseline()).search(
+        req.model_copy(update={"top_k_per_source": 20}))
+    cosine = {e.chunk_id: e.score for e in base.candidates}
+    laws = [e for e in hits.candidates if e.source_type == SourceType.law]
+    assert len(laws) > 1  # more than the vector pool → injected from the precedent's cited_articles
+    for e in laws:
+        assert e.score == pytest.approx(cosine[e.chunk_id], abs=1e-6)  # score = cosine, not RRF
 
 
 def test_search_quota_and_type_filter(kb):
+    from kb import domain
+
     repo, _ = kb
-    hits = repo.search(SearchRequest(query="경품 응모", top_k_per_source=2,
-                                     filters=SearchFilters(source_types=[SourceType.precedent])))
-    assert len(hits.candidates) == 2 and {e.source_type for e in hits.candidates} == {SourceType.precedent}
+    req = SearchRequest(query="경품 응모", top_k_per_source=2, filters=SearchFilters(source_types=[SourceType.precedent]))
+    hits = repo.search(req)
+    picked = domain.select_search_results(hits.candidates, req.filters, 2, hits.rank)
+    assert len(picked) == 2 and {e.source_type for e in hits.candidates} == {SourceType.precedent}
     assert set(hits.query_tags) == {"provide", "entrust"}  # from the precedent tag_defaults
 
 
@@ -103,3 +121,24 @@ def test_reload_is_idempotent_and_skips_embedding(kb, db_url):
     with psycopg.connect(db_url) as conn, conn.transaction():
         counts = load.load_rows(conn, docs, chunks, repo.embedder)
     assert counts["embedded"] == 2 and counts["deleted_stale"] == 0
+
+
+def test_flags_off_is_baseline_and_flagged_paths_run(kb):
+    """All flags off → the v1 SQL path; each flag set returns contract-valid candidates; exclude holds out ids."""
+    from kb import domain
+    from kb.real.repository import PgRepository
+    from kb.real.search_flags import SearchSettings
+
+    repo, _ = kb
+    req = SearchRequest(query="개인정보를 제3자에게 제공", top_k_per_source=3)
+    base = domain.select_search_results(repo.search(req).candidates, None, 3, repo.search(req).rank)
+    top = base[0].chunk_id
+    assert top not in {e.chunk_id for e in repo.search(req, exclude=[top]).candidates}
+    for flags in ({"citation_expansion": False}, {"term_expansion": True}, {"hybrid": True},
+                  {"citation_expansion": True, "term_expansion": True, "hybrid": True}):
+        flagged = PgRepository(repo._url, repo.embedder, SearchSettings(**flags))
+        hits = flagged.search(req, exclude=[top])
+        picked = domain.select_search_results(hits.candidates, None, 3, hits.rank)
+        assert picked and top not in {e.chunk_id for e in hits.candidates}
+        assert {e.status for e in picked} <= {Status.current, Status.pending}
+        assert hits.query_tags == flagged.search(req, exclude=[top]).query_tags  # deterministic

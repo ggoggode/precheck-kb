@@ -15,12 +15,20 @@ from dataclasses import dataclass, field
 
 from fastapi import Request
 
-logger = logging.getLogger("kb.request")
-if not logger.handlers:
-    _handler = logging.StreamHandler()
-    _handler.setFormatter(logging.Formatter("%(message)s"))
-    logger.addHandler(_handler)
-    logger.setLevel(logging.INFO)
+
+
+def _stdout_logger(name: str) -> logging.Logger:
+    log = logging.getLogger(name)
+    if not log.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        log.addHandler(handler)
+        log.setLevel(logging.INFO)
+    return log
+
+
+logger = _stdout_logger("kb.request")
+startup_logger = _stdout_logger("kb.startup")
 
 
 @dataclass

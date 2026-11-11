@@ -3,8 +3,11 @@
 입력 ID는 /search 결과에서 동적으로 얻는다.
 """
 import itertools
+from collections import Counter
 
 import pytest
+
+from kb.domain import MAX_PER_ARTICLE, article_of
 
 from schemas import (
     ClassifyResponse,
@@ -25,6 +28,7 @@ from tests.helpers import (
     ARTICLE_KEY,
     CASE_TYPES,
     QUERY,
+    SOURCE_TIE_RANK,
     VERSIONED_TYPES,
     all_cited,
     classify,
@@ -76,8 +80,19 @@ def test_search_per_source_quota_and_order(k):
     for st, group in itertools.groupby(sorted(res.evidences, key=lambda e: e.source_type), key=lambda e: e.source_type):
         group = list(group)
         assert len(group) <= k, st
-        scores = [e.score for e in res.evidences if e.source_type == st]
-        assert scores == sorted(scores, reverse=True)
+    # within-source rank is the implementation's (dummy: score; real: fused RRF) and not in the response;
+    # score stays a similarity in [-1, 1]. Visible: interleave by within-source position, ties by source priority
+    assert all(e.score is not None and -1 <= e.score <= 1 for e in res.evidences)
+    assert len({e.chunk_id for e in res.evidences}) == len(res.evidences)
+    seen: dict = {}
+    keys = []
+    for e in res.evidences:
+        keys.append((seen.get(e.source_type, 0), SOURCE_TIE_RANK[e.source_type]))
+        seen[e.source_type] = seen.get(e.source_type, 0) + 1
+    assert keys == sorted(keys), "evidences must interleave: all rank-1s, then rank-2s, … (ties: source priority)"
+    per_article = Counter(article_of(e.article_key) for e in res.evidences
+                          if e.source_type in ("law", "decree") and e.article_key)
+    assert all(n <= MAX_PER_ARTICLE for n in per_article.values()), per_article
 
 
 def test_search_returns_only_current_or_pending():

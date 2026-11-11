@@ -1,4 +1,4 @@
-"""계약 규칙(도메인 로직). 더미와 실제 구현이 함께 쓴다. FastAPI·fixture에 의존하지 않는다.
+"""계약 규칙(도메인 로직). 실제 구현과 오프라인(fixture) 구현이 함께 쓴다. FastAPI·fixture에 의존하지 않는다.
 
 docs/agent/contract.md "Contract rules"와 1:1로 대응한다.
 """
@@ -37,12 +37,12 @@ DIVERSE_TYPES = frozenset({SourceType.law, SourceType.decree})
 
 def select_search_results(candidates: Iterable[Evidence], filters: SearchFilters | None, top_k_per_source: int,
                           rank: Mapping[str, float] | None = None, *,
-                          max_per_article: int | None = MAX_PER_ARTICLE, interleave: bool = True) -> list[Evidence]:
+                          max_per_article: int | None = MAX_PER_ARTICLE) -> list[Evidence]:
     """status(current|pending) → source_types 필터 → source_type별 순위 내림차순으로 top_k_per_source개
-    (law·decree는 조당 max_per_article개까지, 넘치면 다음 조) → 소스 간 교차 배치: 각 소스 1위들, 2위들, …
-    같은 자리끼리는 SOURCE_TIE_RANK(law > decree > notice > guide > qa > 사례), 그다음 순위, chunk_id.
-    순위 = 저장소가 준 rank[chunk_id](v2 실제 모드: RRF 융합 점수), 없으면 score. score 값은 바꾸지 않는다.
-    max_per_article=None·interleave=False는 v2 이전 동작(평가 재현용)."""
+    (law·decree는 조당 max_per_article개까지, 넘치면 다음 조) → 고른 근거 전체를 순위 내림차순으로 정렬
+    (동점: SOURCE_TIE_RANK, 그다음 chunk_id).
+    순위 = 저장소가 준 rank[chunk_id](실제 모드: RRF 융합 점수), 없으면 score. score 값은 바꾸지 않는다.
+    max_per_article=None은 v2 동작(평가 재현용)."""
     def key(e: Evidence) -> float:
         if rank is not None and e.chunk_id in rank:
             return rank[e.chunk_id]
@@ -53,7 +53,7 @@ def select_search_results(candidates: Iterable[Evidence], filters: SearchFilters
         allowed = set(filters.source_types)
         items = [e for e in items if e.source_type in allowed]
     items.sort(key=lambda e: (e.source_type, -key(e), e.chunk_id))
-    picked: list[tuple[int, Evidence]] = []  # (position within its source, evidence)
+    picked: list[Evidence] = []
     for st, group in groupby(items, key=lambda e: e.source_type):
         per_article: dict[str, int] = {}
         n = 0
@@ -65,13 +65,10 @@ def select_search_results(candidates: Iterable[Evidence], filters: SearchFilters
                 if per_article.get(art, 0) >= max_per_article:
                     continue
                 per_article[art] = per_article.get(art, 0) + 1
-            picked.append((n, e))
+            picked.append(e)
             n += 1
-    if interleave:
-        picked.sort(key=lambda pe: (pe[0], SOURCE_TIE_RANK[pe[1].source_type], -key(pe[1]), pe[1].chunk_id))
-    else:
-        picked.sort(key=lambda pe: (-key(pe[1]), SOURCE_TIE_RANK[pe[1].source_type], pe[1].chunk_id))
-    return [e for _, e in picked]
+    picked.sort(key=lambda e: (-key(e), SOURCE_TIE_RANK[e.source_type], e.chunk_id))
+    return picked
 
 
 # ---- article key ----

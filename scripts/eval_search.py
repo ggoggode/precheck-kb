@@ -14,8 +14,7 @@ docs/human/experiments.md, unless a row for the same label already exists (any d
 The gold file is data/eval/qa_gold.jsonl (gitignored); build it with scripts/build_qa_gold.py.
 
 usage: .venv/bin/python scripts/eval_search.py [label ...] [--k 20] [--no-log]
-       label = baseline | v2-default | v2-diverse | A | B | C joined by "+" (A+B, A+B+C …)
-       (named versions: VERSIONS; v2-cap-only / v2-interleave-only are diagnostics)
+       label = baseline | v2-default | v2.1 | A | B | C joined by "+" (A+B, A+B+C …)  (named versions: VERSIONS)
        none → baseline,A,B,C,A+B,A+B+C
 """
 import argparse
@@ -73,14 +72,13 @@ class CachedEmbedder:
 # Named versions: frozen search flags + contract selection options (domain.select_search_results kwargs).
 # {} = the current contract defaults. Flag labels (baseline, A, B, C, A+B …) use LEGACY_SELECT so their rows
 # stay comparable with the 2026-11-11 ablation table.
-LEGACY_SELECT = {"max_per_article": None, "interleave": False}  # v2 and earlier: rank order, no per-조 cap
+LEGACY_SELECT = {"max_per_article": None}  # v2 and earlier: no per-조 cap
 _A = {"citation_expansion": True, "term_expansion": False, "hybrid": False}
 VERSIONS: dict[str, tuple[dict, dict]] = {
-    "v2-default": (_A, LEGACY_SELECT),                                   # v2 as adopted 2026-11-11
-    "v2-diverse": (_A, {}),                                               # v2.1: ≤2 chunks per 조 + interleave
-    "v2-cap-only": (_A, {"max_per_article": 2, "interleave": False}),     # diagnostics
-    "v2-interleave-only": (_A, {"max_per_article": None, "interleave": True}),
+    "v2-default": (_A, LEGACY_SELECT),  # v2 as adopted 2026-11-11
+    "v2.1": (_A, {}),                   # v2 + per-조 cap (current contract)
 }
+# v2-diverse / v2-cap-only / v2-interleave-only rows in experiments.md came from a reverted interleave option.
 
 
 def settings_for(label: str) -> SearchSettings:
@@ -166,7 +164,7 @@ def run(label: str, items: list[dict], url: str, emb: CachedEmbedder, k: int) ->
                          **item_metrics(articles, it["gold_article_keys"])})
     now = datetime.now()
     return {"label": label, "date": now.date().isoformat(), "stamp": now.strftime("%Y-%m-%dT%H%M%S"),
-            "select": {**{"max_per_article": domain.MAX_PER_ARTICLE, "interleave": True}, **select},
+            "select": {"max_per_article": domain.MAX_PER_ARTICLE, **select},
             "k": k, "embed_model": emb.model,
             "settings": {k_: (str(v) if isinstance(v, Path) else v) for k_, v in vars(repo.settings).items()},
             "gold": str(GOLD.relative_to(ROOT)), "metrics": summarize(per_item), "items": per_item}
@@ -183,10 +181,8 @@ def experiments_row(res: dict, chunks: int) -> str:
     if res["label"] == "baseline":
         flags = "v1 baseline: 벡터만"
     elif res["label"] in VERSIONS:
-        sel = res["select"]
-        flags = (f"{res['label']} ({repo_label(res)}; 조당 ≤{sel['max_per_article']}" if sel["max_per_article"]
-                 else f"{res['label']} ({repo_label(res)}; 조 제한 없음") + \
-                (", 소스 교차 배치)" if sel["interleave"] else ", 순위 순)")
+        cap = res["select"]["max_per_article"]
+        flags = f"{res['label']} ({repo_label(res)}; " + (f"조당 ≤{cap})" if cap else "조 제한 없음)")
     else:
         flags = f"{res['label']} ({', '.join(FLAGS[f] for f in res['label'].split('+'))})"
     return (f"| {res['date']} | {flags}; {res['embed_model']}, 청크 {chunks} | {m['n']} | {m['recall5']:.3f} | "

@@ -1,4 +1,5 @@
-"""precheck-kb 더미 서버. 실제 검색·임베딩·LLM 없음. fixture와 메모리 job으로 입출력 계약만 제공한다."""
+"""precheck-kb API. KB_MODE=real(기본 사용 경로): Postgres + pgvector 검색, 판정·적재 job은 아직 고정 예시.
+KB_MODE=dummy(오프라인 모드): 모든 응답이 kb/data fixture와 메모리 job. DB·API 키 없이 계약 테스트·프론트 작업용."""
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -29,7 +30,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="precheck-kb (dummy)",
+    title="precheck-kb",
     version="0.2.0",
     description=api_text.APP,
     lifespan=lifespan,

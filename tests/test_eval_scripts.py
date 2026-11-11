@@ -40,7 +40,7 @@ def test_settings_for_labels():
     assert ev.settings_for("B").label == "B"  # A is the default but a label names exactly the flags on
     assert ev.settings_for("v2-default") == ev.SearchSettings() and ev.canonical("v2-default") == "v2-default"
     assert ev.select_for("v2-default") == ev.LEGACY_SELECT == ev.select_for("A")
-    assert ev.select_for("v2-diverse") == {}  # current contract defaults
+    assert ev.select_for("v2.1") == {}  # current contract defaults
 
 
 def test_labels_are_canonical_and_validated():
@@ -52,7 +52,8 @@ def test_labels_are_canonical_and_validated():
 
 def test_has_row_matches_label_exactly():
     text = "| 2026-11-11 | A ... | `data/eval/results/2026-11-11_A+B.json` |\n"
-    assert ev.has_row("`data/eval/results/2026-11-12T091502_v2-diverse.json` |", "v2-diverse")
+    assert ev.has_row("`data/eval/results/2026-11-12T091502_v2.1.json` |", "v2.1")
+    assert not ev.has_row("`data/eval/results/2026-11-12T091502_v2x1.json` |", "v2.1")
     assert ev.has_row(text, "A+B")
     assert not ev.has_row(text, "A") and not ev.has_row(text, "B")
     assert ev.has_row("x `data/eval/results/2026-10-01_baseline.json` |", "baseline")

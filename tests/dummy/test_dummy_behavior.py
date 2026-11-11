@@ -229,3 +229,13 @@ def test_fixture_related_matches_evidences():
             ev = BY_ID[c["chunk_id"]]
             assert ev["source_type"] in CASE_TYPES
             assert all(c[f] == ev[f] for f in ("source_type", "outcome", "decision_date"))
+
+
+@pytest.mark.parametrize("k", [1, 3, 20])
+def test_offline_search_orders_by_score_across_sources(k):
+    """Fixture repository gives no fused rank, so the order is score desc (ties: source rank, chunk_id)."""
+    from tests.helpers import SOURCE_TIE_RANK, search
+
+    res = SearchResponse.model_validate(search(top_k_per_source=k))
+    keys = [(-e.score, SOURCE_TIE_RANK[e.source_type], e.chunk_id) for e in res.evidences]
+    assert keys == sorted(keys)

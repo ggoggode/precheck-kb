@@ -1,0 +1,2 @@
+# chunk_ids the load stage skips (one per line; text after # is ignored).
+# Use for chunks that are held-out eval targets or known-bad parses. Empty in v1.

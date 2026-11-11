@@ -4,9 +4,10 @@ PreCheck 근거 검색·처리 유형 판정 서비스, 개인정보 법령/안�
 
 PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점검 도우미이고, 이 저장소는 그중 1번 파트다. KB에는 공개 법령·안내서·사례만 담는다. 사내 문서는 3번 파트 DB 소관이다.
 
-> **지금은 더미 서버다.** 실제 검색·임베딩·LLM은 없다. `kb/data/`의 fixture와 메모리 job으로 계획된 API 10개의 입출력 계약만 제공한다.
+> **기본(`KB_MODE=dummy`)은 더미 서버다.** `kb/data/`의 fixture와 메모리 job으로 API 10개의 입출력 계약을 제공한다.
+> **`KB_MODE=real`** 은 Postgres + pgvector에 적재한 공개 법령·안내서·판례로 `/search`·`/kb/chunks`·related·history·documents를 실제로 조회한다(벡터 검색만, 분류기·적재 job은 아직 더미). 아래 "실제 KB 빠른 시작" 참고.
 >
-> ⚠️ fixture의 **원문(text)과 날짜는 모두 가짜**다. 모든 `text`는 `[DUMMY]`로 시작하며 실제 법령·안내서·판례·결정문 원문이 아니다. 법적 판단에 쓰지 말 것.
+> ⚠️ 더미 fixture의 **원문(text)과 날짜는 모두 가짜**다. 모든 `text`는 `[DUMMY]`로 시작하며 실제 법령·안내서·판례·결정문 원문이 아니다. 법적 판단에 쓰지 말 것.
 >
 > 적재 job은 메모리에만 있어서 **서버를 재시작하면 초기화**된다(실패 예시 `job_sample_failed`만 남음).
 
@@ -30,7 +31,7 @@ PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점
 - related: (1) 법령 API에서 위임 데이터(3단 비교)를 쓸 수 있고, (2) 사례 인용 추출이 쓸 만한 수준이 되면 확정한다. 우선순위 P2라 빠질 수 있다.
 
 계약은 `schemas/`(Pydantic)가 기준이다. 다른 파트는 `from schemas import Evidence, ClassifyResult, ...`로 가져다 쓴다.
-요약은 [docs/agent/contract.md](docs/agent/contract.md), 설계 이유는 [docs/human/](docs/human/)에 있다.
+계약 확인은 실행 중인 서버의 OpenAPI 문서(`/docs`)와 `tests/contract/`를 본다.
 
 ## 로컬 실행
 
@@ -43,6 +44,25 @@ python3.12 -m venv .venv
 .venv/bin/python -m pytest -q                   # 계약 테스트
 ```
 
+## 실제 KB 빠른 시작
+
+Docker, `.venv`(위 로컬 실행), 국가법령정보 OC 키(호출 IP 등록), OpenAI API 키가 필요하다. 수집할 문서·파싱 규칙은 `data/sources.yaml`(manifest)에 있다.
+
+```bash
+cp .env.example .env            # 1. LAW_OC, OPENAI_API_KEY, POSTGRES_PASSWORD, DATABASE_URL 채우기 (커밋 금지)
+make db-up                      # 2. Postgres 16 + pgvector 컨테이너
+make migrate                    # 3. db/migrations/*.sql 적용 (EMBED_DIM이 벡터 차원)
+# 4. 안내서 PDF를 받아 이름을 맞춰 둔다 (커밋 금지, 무단전재 금지)
+#    data/raw/GUIDE_UNIFIED/v2025-07.pdf  data/raw/SPAM_GUIDE/v2025-12.pdf  data/raw/QA/v2025-12.pdf
+make ingest-sample              # 5. fetch → parse → chunk → load (+임베딩), 샘플 993개 청크
+KB_MODE=real .venv/bin/uvicorn kb.main:app --reload   # 6. 실제 모드 서버
+```
+
+`make test-db`는 `_test` DB에 fixture를 적재해 계약 테스트를 실제 저장소로 다시 돌린다.
+
+단계별로 돌리기: `.venv/bin/python -m ingest {fetch|parse|chunk|load|all} [--doc CODE] [--sample] [--reembed]`. 다시 청킹·재임베딩은 `make reindex`.
+PDF와 `data/raw`·`data/parsed`·`data/chunks`는 커밋하지 않는다(파이프라인으로 다시 만든다).
+
 ## Docker 실행
 
 ```bash
@@ -52,7 +72,7 @@ docker run --rm -p 8000:8000 precheck-kb:dummy   # http://localhost:8000/docs
 
 ## curl 예시
 
-fixture 시나리오: "제휴 카드사와 공동 경품 이벤트, 응모자 정보를 카드사에 넘겨도 되나"
+fixture 시나리오(더미 모드 기준): "제휴 카드사와 공동 경품 이벤트, 응모자 정보를 카드사에 넘겨도 되나"
 
 **검색**: 법령·판례만, 소스별 2개
 
@@ -71,7 +91,7 @@ curl -s -X POST localhost:8000/classify -H 'content-type: application/json' \
 **청크 조회**
 
 ```bash
-curl -s localhost:8000/kb/chunks/PREC:2016do13263
+curl -s localhost:8000/kb/chunks/PREC:2016do13263:s2
 ```
 
 **[provisional] 개정 이력** (항 키 → 조 단위)

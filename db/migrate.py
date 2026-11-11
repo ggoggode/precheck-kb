@@ -14,6 +14,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from kb.real.db_url import to_psycopg_url  # noqa: F401  (re-exported: ingest, tests use migrate.to_psycopg_url)
+
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 FILENAME = re.compile(r"^(\d{3})_[a-z0-9_]+\.sql$")
 HNSW_MAX_DIM = 2000  # pgvector HNSW limit for the vector type
@@ -66,11 +68,6 @@ def discover(directory: Path = MIGRATIONS_DIR, dim: int | None = None) -> list[M
             raise ValueError(f"duplicate migration version {version}: {found[version].name}, {path.name}")
         found[version] = Migration(version, path.name, render(path.read_text(), dim))
     return [found[v] for v in sorted(found)]
-
-
-def to_psycopg_url(url: str) -> str:
-    """Accept SQLAlchemy-style URLs (postgresql+psycopg://) too."""
-    return re.sub(r"^postgresql\+\w+://", "postgresql://", url)
 
 
 def migrate(database_url: str, migrations: list[Migration] | None = None, out=sys.stdout) -> list[str]:

@@ -79,7 +79,7 @@ class PgRepository:
         import psycopg
         from psycopg.rows import dict_row
 
-        from db.migrate import to_psycopg_url
+        from kb.real.db_url import to_psycopg_url
 
         with psycopg.connect(to_psycopg_url(self._url), row_factory=dict_row) as conn:
             return conn.execute(sql, params).fetchall()

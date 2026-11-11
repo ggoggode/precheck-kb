@@ -1,0 +1,331 @@
+# 근거 검색 지식베이스(kb) 수집 대상 manifest
+# 기준일: 2026-11-08 / 대표 샘플: 제휴 카드사 공동 경품 이벤트
+#
+# 수집 코드 사용 규칙
+# - acquisition.method
+#     law_api          : 국가법령정보 Open API로 자동 수집 (OC 키, 서버 IP 등록 필요)
+#     manual_download  : landing_url에서 사람이 받아 save_path에 저장 → 코드는 파일만 읽음
+#     reference_only   : 적재하지 않음 (범위 밖 판별 등 참고용)
+# - status
+#     verified   : 경로·내용 확인됨
+#     to_verify  : 수집 시 확인 필요 (파라미터, 최신판 여부 등)
+# - in_sample: true 인 항목만 받으면 대표 샘플이 돌아감
+# - 원본 PDF는 data/raw/ 아래에 두고 git에 올리지 않음 (안내서 이용 조건: 무단전재 금지, 인용 시 출처 표시)
+
+defaults:
+  raw_dir: data/raw
+  law_api:
+    search_endpoint: https://www.law.go.kr/DRF/lawSearch.do
+    service_endpoint: https://www.law.go.kr/DRF/lawService.do
+    params: { OC: "${LAW_OC}", type: JSON }
+    # 응답의 조문키는 7자리 AAAABBF (조 4 + 가지 2 + 구분 1: 0=장·절 제목(전문), 1=조문). 예: 제28조의8 = 0028081
+    # 조문 선택·article_key는 조문키/JO 문자열이 아니라 (조문번호, 조문가지번호)로 한다: (28, 8) → PIPA:28-8
+  law_aliases: { 정보통신망법: NETWORK_ACT, 보호법: PIPA }   # 인용 표기 약칭 → doc_code (bare "법"/"시행령"은 문서 law_area의 법·시행령)
+  pdf:   # PDF 공통 전처리 (step 3)
+    strip_chars: ["‌", "\x07"]   # 안내서 PDF에 섞인 zero-width non-joiner, BEL
+    join_wrapped_lines: trailing_space # 줄 끝 공백 있으면 " "로, 없으면 ""로 이어 붙임 (한글 단어 중간 줄바꿈)
+    drop_repeated_ratio: 0.5           # 숫자를 #로 바꾼 같은 줄이 쪽의 50% 넘게 나오면 머리말·꼬리말로 제거
+
+sources:
+  # ─────────────── L1 법령 (law_api) ───────────────
+  - doc_code: PIPA
+    title: 개인정보 보호법
+    source_type: law
+    law_area: pipa
+    priority: P0
+    in_sample: true
+    acquisition:
+      method: law_api
+      target: law            # 현행. 과거 버전은 target=eflaw(시행일 기준)로 추가 수집
+      query: 개인정보 보호법
+      scope: all_articles    # 법 전체가 작아서 전부 적재
+    sample_articles: ["15", "17", "18", "22", "26", "28-8"]   # 조문번호[-조문가지번호]
+    chunking: { unit: article, split_long_by: paragraph, prefix: "개인정보 보호법 > {조 제목}" }
+    metadata_tasks:
+      - article_key, article(표시용), effective_date 저장
+      - amended_date는 조 단위 (연혁 비교 또는 eflaw 버전 비교로 계산)
+      - processing_types, obligated_parties 수작업 태깅 (핵심 조문 6개 우선)
+    status: to_verify        # 응답 JSON 구조, 조 단위 개정일 제공 여부 확인
+    license: 공공데이터, 제한 없음
+
+  - doc_code: PIPA_DECREE
+    title: 개인정보 보호법 시행령
+    source_type: decree
+    law_area: pipa
+    priority: P0
+    in_sample: true
+    acquisition: { method: law_api, target: law, query: 개인정보 보호법 시행령, scope: all_articles }
+    chunking: { unit: article, prefix: "개인정보 보호법 시행령 > {조 제목}" }
+    metadata_tasks:
+      - delegated_from(위임한 법 조문 키) 연결: 조문 본문의 "법 제00조" 표현에서 추출
+    status: to_verify
+    license: 공공데이터, 제한 없음
+
+  - doc_code: NETWORK_ACT
+    title: 정보통신망 이용촉진 및 정보보호 등에 관한 법률
+    source_type: law
+    law_area: network
+    priority: P0
+    in_sample: true
+    acquisition:
+      method: law_api
+      target: law
+      query: 정보통신망 이용촉진 및 정보보호 등에 관한 법률
+      scope: articles
+      select: { article: 50, branches: all, skip_deleted: true }   # 제50조 + 가지 조문 전부(제50조의N), 삭제 조문 제외
+    chunking: { unit: article, prefix: "정보통신망법 > {조 제목}" }
+    metadata_tasks: [ "processing_types=[ad_message] 태깅" ]
+    tag_defaults: { processing_types: [ad_message] }   # metadata_tasks 값을 구조화 (chunk 단계가 읽음)
+    status: to_verify        # 제50조 계열 가지 조문 범위 확인
+    license: 공공데이터, 제한 없음
+
+  - doc_code: NETWORK_DECREE
+    title: 정보통신망법 시행령 (광고성 정보 관련 조문)
+    source_type: decree
+    law_area: network
+    priority: P1
+    in_sample: false
+    acquisition: { method: law_api, target: law, query: 정보통신망 이용촉진 및 정보보호 등에 관한 법률 시행령, scope: articles, articles: TBD }
+    notes: 광고 표기, 수신동의 정기 확인 조항. 조문 번호는 원문으로 확인 후 채우기
+    status: to_verify
+    license: 공공데이터, 제한 없음
+
+  - doc_code: STD_GUIDELINE
+    title: 표준 개인정보 보호지침 (고시)
+    source_type: notice
+    law_area: pipa
+    priority: P1
+    in_sample: false
+    acquisition: { method: law_api, target: admrul, query: 표준 개인정보 보호지침, scope: all_articles }
+    chunking: { unit: article }
+    status: to_verify
+    license: 공공데이터
+
+  - doc_code: CREDIT_ACT
+    title: 신용정보의 이용 및 보호에 관한 법률
+    source_type: law
+    priority: P2
+    in_sample: false
+    acquisition: { method: reference_only }
+    notes: 적재하지 않음. 제휴사가 금융사일 때 regulated_sector(범위 밖) 판별 근거로만 사용
+
+  # ─────────────── L3 안내서 (manual_download) ───────────────
+  - doc_code: GUIDE_UNIFIED
+    title: 개인정보 처리 통합 안내서
+    source_type: guide
+    law_area: pipa
+    version: v2025-07
+    published_date: 2025-07      # 일(day)은 표지에서 확인 후 기입
+    priority: P0
+    in_sample: true
+    acquisition:
+      method: manual_download
+      landing_url: https://www.pipc.go.kr   # 법령 > 법령정보 > 안내서 (게시판에서 최신 확정판)
+      save_path: data/raw/GUIDE_UNIFIED/v2025-07.pdf
+    chunking:
+      unit: section              # 장 > 절
+      prefix: "{장} > {절}"
+      extract_boxes: true        # 사례 박스는 별도 청크 (평가 보조 문항 후보)
+    preprocess:
+      - 머리말·쪽번호 제거
+      - 목차 페이지로 장·절 패턴 확정 (정규식 초안 → 결과 확인)
+      - 표는 행 단위 텍스트로 펼침
+    parse:   # step 3 inspect_pdf 결과 → step 4 gate로 확정
+      status: confirmed          # 2026-11-11 gate 통과 (목차 장·절·문항 수 일치)
+      body_pages: "7-203"                       # 1-6 표지·안내·목차, 204 판권(외부 업체명), 205 뒷표지
+      drop_lines:                               # 쪽마다 번갈아 나와 50% 규칙에 안 걸림 (94쪽 + 90쪽)
+        - '^\d+\s{2}개인정보 처리 통합 안내서$'     # 짝수 쪽 머리말 "64  개인정보 처리 통합 안내서"
+        - '^[ⅠⅡⅢⅣⅤⅥⅦⅧ]\. .+\s{2}\d+$'           # 홀수 쪽 머리말 "Ⅱ. 개인정보의 수집･이용과 제공  65"
+      divider_page: '^(?:[^\n]+\n(?:\([^\n]+\)\n)?[ⅠⅡⅢⅣⅤⅥⅦⅧ]\n)+$'   # 장 표제지 (본문 없음, 같은 글이 두 번 찍힌 쪽 포함) → 건너뜀
+      contents:                                 # 목차(5쪽)가 장·절 제목의 기준. 인쇄 쪽 + page_offset = PDF 쪽
+        pages: "5"
+        page_offset: 2
+        chapter: '^(?P<num>[ⅠⅡⅢⅣⅤⅥⅦⅧ])\n(?P<title>[^\n]+)\n(?P<page>\d+)$'        # 8개
+        section: '^(?P<num>\d+)\. (?P<title>.+?)\s*·{2,}\s*(?P<page>\d+)$'          # 15개
+        item: '^\s*‣ (?P<title>.+?)\s*·{2,}\s*(?P<page>\d+)$'                        # 3개 (절 아래 별도 항목)
+        item_heading: '^(?:‣\s*|참고\s*\n)?{title}\s*$'   # 본문에서는 "참고" 줄 + 제목으로 나옴 ({title} = 목차 제목)
+      chapter: '^(?P<num>[ⅠⅡⅢⅣⅤⅥⅦⅧ])\n(?P<title>[^\n]+)(?:\n(?P<law>\([^\n]*법 제[^\n]+\)))?$'  # 본문 장 첫 쪽. 같은 장 연속은 하나로
+      section: '^(?P<num>\d)\n(?P<title>[^\n]+)$'          # 번호 줄 + 제목 줄. 제목이 목차 section과 같을 때만 절
+      subsection: '^(?P<num>\d)\n(?P<title>[^\n]{2,30})$'  # 그 밖의 번호 줄 + 짧은 제목 = 소제목 (1 개요, 5 제재 규정 …)
+      boxes:                                    # extract_boxes: 별도 청크
+        qa: { start: '^질의 응답$', question_end: '\?\s*$', answer: '^➡' }   # 15블록, 답변 89줄
+        case: { start: '^사례\d*$' }           # "사례", "사례1" … 끝 표시 없음 → 다음 소제목·상자 전까지
+        note: { start: '^참고 ┃' }              # 22개
+        precedent: { start: '^판례$' }          # 12개
+      section_id: "{chapter_no}-{section_no}"   # Ⅱ.3 → 2-3, 절 없는 장(Ⅲ·Ⅳ·Ⅵ·Ⅶ) → 장 번호만
+      expect: { chapters: 8, sections: 15 }   # gate: 목차 장·절 수
+    metadata_tasks:
+      - cited_articles 정규식 추출 ("법 제17조 제1항" → PIPA:17)
+      - processing_types: 절 제목 기준 태깅
+    status: to_verify            # 2024.12 '안'이 아니라 2025.7 확정판인지 확인 (법무법인 미러 링크는 안 버전이라 사용 금지)
+    license: 무단전재 금지, 가공·인용 시 출처 표시
+
+  - doc_code: SPAM_GUIDE
+    title: 불법스팸 방지를 위한 정보통신망법 안내서
+    source_type: guide
+    law_area: network
+    version: v2025-12             # 7차 개정 (KISA-GD-2025-0037, 2025.12)
+    published_date: 2025-12
+    basis_date: 2025-10-01        # 안내서가 설명하는 법 시행일 ("'25년 10월 1일 시행, 법률 제21066호")
+    priority: P0
+    in_sample: true
+    acquisition:
+      method: manual_download
+      landing_url: https://www.kisa.or.kr/2060301/form?postSeq=19
+      save_path: data/raw/SPAM_GUIDE/v2025-12.pdf
+    chunking: { unit: section, qa_part: qa_item }   # Q&A 파트는 문답 단위
+    preprocess: [ 머리말·쪽번호 제거, Q&A 구간 위치 확인 ]
+    parse:   # step 3 inspect_pdf 결과 → step 4 gate로 확정
+      status: confirmed          # 2026-11-11 gate 통과 (목차 장·절·문항 수 일치)
+      body_pages: "4-37"
+      spread: true                              # 가로형 PDF 1쪽 = 인쇄 2쪽 → 가운데에서 좌·우로 나눠 읽음 (37 → 73 반쪽)
+      drop_lines:
+        - '^불법스팸 방지를 위한 정보통신망법 안내서$'   # 머리말
+        - '^\d+$'                               # 쪽번호 (표 안의 숫자만 있는 칸도 같이 지워짐)
+        - '^\S$'                                # 옆면 색인 탭 (세로 글자 한 자씩)
+      contents:
+        pages: "3"
+        section: '^(?P<num>\d{1,2})\. (?P<title>.+?)\s*·{2,}\s*(?P<page>\d+)$'   # 21개 (Ⅰ 2 + Ⅱ 15 + Ⅲ 4)
+      chapter: '^(?P<num>[ⅠⅡⅢ])\.\s+(?P<title>\S.*)$'     # 오른쪽 쪽 머리말에도 나옴 → 번호가 바뀔 때만 새 장. 제목 줄바꿈 있음("Ⅱ. 법률 및 시행령의 ")
+      section: '^(?:부록\s*)?(?P<num>\d{1,2})\.\s+(?P<title>\S.*)$'   # 부록은 "부록 1.  제목". 목차 section 제목과 같을 때만 절 (본문 번호 목록 "1. 전송자의 명칭 및 연락처" 제외)
+      subsection: '^(?P<num>[가-하])\.\s+(?P<title>\S.{0,40})$'
+      qa_part:                                  # 부록 Q&A: 첫 item이 나오는 반쪽부터 끝까지
+        group: '^(?P<group>\d{2})\.\s+(?P<title>.+?)(?:\s*\((?P<article>제\d+조[^)]*)\))?\s*$'   # 9개 (01은 조항 없음)
+        item: '^(?P<group>\d{2})-(?P<n>\d{2})\s+'                                             # 89개
+        answer: '^-\s'
+        id: "QA-{group}-{n}"
+      expect: { qa_items: 89 }                 # gate: 부록 Q&A 문항 수
+    metadata_tasks: [ "processing_types=[ad_message]", cited_articles 추출 ]
+    tag_defaults: { processing_types: [ad_message] }
+    status: to_verify
+    license: 출처 표시 확인 필요
+
+  - doc_code: POLICY_GUIDE
+    title: 개인정보 처리방침 작성지침
+    source_type: guide
+    law_area: pipa
+    version: v2025-04
+    published_date: 2025-04
+    priority: P1
+    in_sample: false              # 샘플의 "처리방침에 제공받는 자 추가" 근거로 쓰려면 true
+    acquisition:
+      method: manual_download
+      landing_url: https://www.pipc.go.kr
+      save_path: data/raw/POLICY_GUIDE/v2025-04.pdf
+    chunking: { unit: section }
+    notes: 3번 가상 회사 처리방침 템플릿으로도 전달
+    status: to_verify
+    license: 무단전재 금지, 가공·인용 시 출처 표시
+
+  - doc_code: GUIDE_ENTRUST
+    title: 개인정보 처리 위·수탁 안내서 (구판)
+    source_type: guide
+    law_area: pipa
+    version: v2020-12
+    priority: P2
+    in_sample: false
+    acquisition: { method: manual_download, landing_url: https://www.pipc.go.kr, save_path: data/raw/GUIDE_ENTRUST/v2020-12.pdf }
+    kb_status: superseded         # 적재 시 chunks.status 값. 통합 안내서로 대체됨 → 시점 검증 테스트용
+    status: to_verify
+
+  # ─────────────── L4 해석·사례 ───────────────
+  - doc_code: QA
+    title: 개인정보 질의응답 모음집
+    source_type: qa
+    law_area: pipa
+    version: v2025-12
+    published_date: 2025-12
+    priority: P0
+    in_sample: true
+    acquisition:
+      method: manual_download
+      landing_url: https://www.privacy.go.kr   # 자료 > 안내서
+      save_path: data/raw/QA/v2025-12.pdf
+    chunking:
+      unit: qa_item               # 문답 1건 = 1청크, 질문부는 qa_question에 별도 저장
+      id_pattern: "QA:{문항번호:03d}@v2025-12"
+    preprocess:
+      - 문항 경계 패턴 확인 (질의 번호 / Q·A 표기)
+      - 답변 끝의 근거 조문 표기 위치 확인
+    parse:   # step 3 inspect_pdf 결과 → step 4 gate로 확정
+      status: confirmed          # 2026-11-11 gate 통과 (목차 장·절·문항 수 일치)
+      body_pages: "13-130"
+      keep_lines: ['^Q \d+$']               # 쪽의 76%에 나와 50% 규칙에 지워지지 않게 보호
+      drop_lines:
+        - '^\d+\s{2}개인정보 질의응답 모음집$'      # 짝수 쪽 머리말
+        - '^[ⅠⅡⅢⅣⅤⅥⅦⅧ]\. .+?\s+\d+$'           # 홀수 쪽 머리말 "Ⅰ. 정의  3" (Ⅵ장은 공백 1칸)
+      contents:                                 # 3-11쪽 목차: 번호 / 질의 / 조항 / 쪽. 99개, 1-99 연속 확인
+        pages: "3-11"
+        page_offset: 10
+        chapter: '^(?P<num>[ⅠⅡⅢⅣⅤⅥⅦⅧ])\. (?P<title>.+)$'                         # 8개
+        item: '^(?P<n>\d+)\n(?P<question>(?:(?!§)[^\n]+\n)+?)(?P<articles>§[^\n]+(?:\n§[^\n]+)*)\n(?P<page>\d+)$'
+        article_ref: '§(?P<no>\d+)(?:의(?P<branch>\d+))?'    # → gold_article_keys (PIPA), 106개
+        new_marker: '\s*신규$'                  # 2025.12판에 새로 추가된 문항 표시 (22건)
+      item: '\A\s*(?P<question>(?:(?!^Q \d+$).*\n){1,4}?)^Q (?P<n>\d+)$'   # 쪽 맨 위 질문 + "Q n". 한 쪽에 하나씩, 99개
+      answer_end: next_item                     # 다음 item의 질문 전까지 (다음 쪽으로 넘어가는 답변 포함)
+      expect: { items: 99 }                    # gate: 목차 문항 수
+    metadata_tasks:
+      - cited_articles 추출 → 검색 평가셋 정답(gold_article_keys)으로 사용
+      - outcome 라벨 (permitted / not_permitted / case_by_case)
+      - 평가 문항 선정 후 exclude_ids로 인덱스 제외
+    eval_use: 평가셋 원천 1순위 (커머스 관련 문항 20개 우선)
+    status: to_verify             # 실제 문항 수, 텍스트 PDF 여부(스캔본이면 OCR 필요)
+    license: 무단전재 금지, 가공·인용 시 출처 표시
+
+  - doc_code: PREC
+    title: 대법원 2016도13263 (경품 행사 응모 정보의 제3자 제공)
+    source_type: precedent
+    law_area: pipa
+    decision_date: 2017-04-07
+    priority: P0
+    in_sample: true
+    acquisition:
+      method: law_api
+      target: prec
+      query: 2016도13263          # 검색으로 판례 ID 확인 → lawService.do?target=prec&ID=
+    chunk_id: PREC:2016do13263    # 사례는 버전 없음
+    chunking: { unit: case, split: [판시사항, 판결요지, 이유] }
+    metadata_tasks: [ cited_articles 추출, outcome=violation, "processing_types=[provide, entrust]" ]
+    tag_defaults: { processing_types: [provide, entrust], outcome: violation }
+    status: to_verify             # 판례 본문 제공 여부 (일부 출처는 본문 미제공)
+    license: 판례, 제한 없음
+
+  - doc_code: DEC
+    title: 개인정보위 결정문 - 마케팅 동의 필수 설정·포괄 동의 처분
+    source_type: decision
+    law_area: pipa
+    decision_date: 2025-05        # 일자는 결정문에서 확인
+    priority: P1
+    in_sample: false
+    acquisition:
+      method: manual_download     # 기본은 게시판 PDF
+      alt: { method: law_api, target: TBD }   # 활용가이드에 '개인정보보호위원회 결정문 본문 조회' 있음 → target명 확인되면 law_api로 전환
+      landing_url: https://www.pipc.go.kr/np/default/agenda.do?mCode=E030010000
+      save_path: data/raw/DEC/{의안번호}.pdf
+    chunk_id: "DEC:{의안번호}"
+    chunking: { unit: case, split: [사실관계, 판단, 주문] }
+    metadata_tasks: [ cited_articles 추출, outcome=violation ]
+    status: to_verify
+    license: 공개 결정문
+
+  - doc_code: DEC
+    title: 개인정보위 결정문 - 다른 목적으로 받은 정보의 마케팅 이용 처분 (카드사)
+    source_type: decision
+    law_area: pipa
+    decision_date: TBD
+    priority: P2
+    in_sample: false
+    acquisition: { method: manual_download, landing_url: "https://www.pipc.go.kr/np/default/agenda.do?mCode=E030010000", save_path: "data/raw/DEC/{의안번호}.pdf" }
+    notes: 목적 외 이용 시나리오용. 금융사 사례라 신용정보법 영역 여부 확인
+    status: to_verify
+
+  - doc_code: DISPUTE
+    title: 개인정보 분쟁조정 사례 (공공데이터)
+    source_type: dispute
+    law_area: pipa
+    priority: P2
+    in_sample: false
+    acquisition: { method: manual_download, landing_url: https://www.data.go.kr/biz/dcat/metadata/15149462.do, save_path: data/raw/DISPUTE/latest.csv }
+    chunking: { unit: case }
+    notes: 정형 파일이라 PDF 파싱 불필요. 사례집(kopico.go.kr)과 중복 제거
+    status: to_verify

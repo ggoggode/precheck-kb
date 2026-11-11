@@ -120,7 +120,7 @@ sources:
     in_sample: true
     acquisition:
       method: manual_download
-      landing_url: https://www.pipc.go.kr   # 법령 > 법령정보 > 안내서 (게시판에서 최신 확정판)
+      landing_url: https://pipc.go.kr/np/cop/bbs/selectBoardArticle.do?bbsId=BS217&mCode=D010030000&nttId=11352#LINK
       save_path: data/raw/GUIDE_UNIFIED/v2025-07.pdf
     chunking:
       unit: section              # 장 > 절
@@ -210,7 +210,7 @@ sources:
     in_sample: false              # 샘플의 "처리방침에 제공받는 자 추가" 근거로 쓰려면 true
     acquisition:
       method: manual_download
-      landing_url: https://www.pipc.go.kr
+      landing_url: https://www.privacy.go.kr/front/search/search.do?searchTab=FILE&displaySize=10&page=1&andSearch=N&parSearch=&searchTerm=%EA%B0%9C%EC%9D%B8%EC%A0%95%EB%B3%B4%20%EC%B2%98%EB%A6%AC%EB%B0%A9%EC%B9%A8%20%EC%9E%91%EC%84%B1%EC%A7%80%EC%B9%A8
       save_path: data/raw/POLICY_GUIDE/v2025-04.pdf
     chunking: { unit: section }
     notes: 3번 가상 회사 처리방침 템플릿으로도 전달
@@ -224,7 +224,7 @@ sources:
     version: v2020-12
     priority: P2
     in_sample: false
-    acquisition: { method: manual_download, landing_url: https://www.pipc.go.kr, save_path: data/raw/GUIDE_ENTRUST/v2020-12.pdf }
+    acquisition: { method: manual_download, landing_url: https://pipc.go.kr/np/cop/bbs/selectBoardArticle.do?bbsId=BS217&mCode=D010030000&nttId=7040, save_path: data/raw/GUIDE_ENTRUST/v2020-12.pdf }
     kb_status: superseded         # 적재 시 chunks.status 값. 통합 안내서로 대체됨 → 시점 검증 테스트용
     status: to_verify
 
@@ -239,7 +239,7 @@ sources:
     in_sample: true
     acquisition:
       method: manual_download
-      landing_url: https://www.privacy.go.kr   # 자료 > 안내서
+      landing_url: https://www.privacy.go.kr/front/search/search.do?searchTab=FILE&displaySize=10&page=1&andSearch=N&parSearch=&searchTerm=%EA%B0%9C%EC%9D%B8%EC%A0%95%EB%B3%B4%20%EC%A7%88%EC%9D%98  # 자료 > 안내서
       save_path: data/raw/QA/v2025-12.pdf
     chunking:
       unit: qa_item               # 문답 1건 = 1청크, 질문부는 qa_question에 별도 저장

@@ -85,7 +85,7 @@ PDF와 `data/raw`·`data/parsed`·`data/chunks`는 커밋하지 않는다(파이
 | 불법스팸 방지를 위한 정보통신망법 안내서 | 한국인터넷진흥원(KISA) | v2025-12 | <https://www.kisa.or.kr/2060301/form?postSeq=19> | `data/raw/SPAM_GUIDE/v2025-12.pdf` | 적재됨; 출처 표시 확인 필요 |
 | 개인정보 처리방침 작성지침 | 개인정보보호위원회 | v2025-04 | <https://www.privacy.go.kr/front/search/search.do?searchTab=FILE&displaySize=10&page=1&andSearch=N&parSearch=&searchTerm=%EA%B0%9C%EC%9D%B8%EC%A0%95%EB%B3%B4%20%EC%B2%98%EB%A6%AC%EB%B0%A9%EC%B9%A8%20%EC%9E%91%EC%84%B1%EC%A7%80%EC%B9%A8> | `data/raw/POLICY_GUIDE/v2025-04.pdf` | 미적재; 무단전재 금지, 가공·인용 시 출처 표시 |
 | 개인정보 처리 위·수탁 안내서 (구판) | 개인정보보호위원회 | v2020-12 | <https://pipc.go.kr/np/cop/bbs/selectBoardArticle.do?bbsId=BS217&mCode=D010030000&nttId=7040> | `data/raw/GUIDE_ENTRUST/v2020-12.pdf` | 미적재; kb_status=superseded |
-| 개인정보 질의응답 모음집 | 개인정보보호위원회(개인정보 포털) | v2025-12 | <https://www.privacy.go.kr/front/search/search.do> | `data/raw/QA/v2025-12.pdf` | 적재됨; 무단전재 금지, 가공·인용 시 출처 표시 |
+| 개인정보 질의응답 모음집 | 개인정보보호위원회(개인정보 포털) | v2025-12 | <https://www.privacy.go.kr/front/search/search.do?searchTab=FILE&displaySize=10&page=1&andSearch=N&parSearch=&searchTerm=%EA%B0%9C%EC%9D%B8%EC%A0%95%EB%B3%B4%20%EC%A7%88%EC%9D%98> | `data/raw/QA/v2025-12.pdf` | 적재됨; 무단전재 금지, 가공·인용 시 출처 표시 |
 | 개인정보위 결정문 - 마케팅 동의 필수 설정·포괄 동의 처분 | 개인정보보호위원회 | 미정 | <https://www.pipc.go.kr/np/default/agenda.do?mCode=E030010000> | `data/raw/DEC/{의안번호}.pdf` | 미적재; 공개 결정문; 파일명은 의안번호 |
 | 개인정보위 결정문 - 다른 목적으로 받은 정보의 마케팅 이용 처분 (카드사) | 개인정보보호위원회 | 미정 | <https://www.pipc.go.kr/np/default/agenda.do?mCode=E030010000> | `data/raw/DEC/{의안번호}.pdf` | 미적재; 파일명은 의안번호 |
 | 개인정보 분쟁조정 사례 (공공데이터) | 공공데이터포털(개인정보 분쟁조정 사례) | 미정 | <https://www.data.go.kr/biz/dcat/metadata/15149462.do> | `data/raw/DISPUTE/latest.csv` | 미적재 |

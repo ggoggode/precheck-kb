@@ -5,7 +5,7 @@ PreCheck 근거 검색·처리 유형 판정 서비스, 개인정보 법령/안�
 PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점검 도우미이고, 이 저장소는 그중 1번 파트다. KB에는 공개 법령·안내서·사례만 담는다. 사내 문서는 3번 파트 DB 소관이다.
 
 > **기본(`KB_MODE=dummy`)은 더미 서버다.** `kb/data/`의 fixture와 메모리 job으로 API 10개의 입출력 계약을 제공한다.
-> **`KB_MODE=real`** 은 Postgres + pgvector에 적재한 공개 법령·안내서·판례로 `/search`·`/kb/chunks`·related·history·documents를 실제로 조회한다(벡터 검색만, 분류기·적재 job은 아직 더미). 아래 "실제 KB 빠른 시작" 참고.
+> **`KB_MODE=real`** 은 Postgres + pgvector에 적재한 공개 법령·안내서·판례로 `/search`·`/kb/chunks`·related·history·documents를 실제로 조회한다(벡터 검색 + 인용 확장, 분류기·적재 job은 아직 더미). 아래 "실제 KB 빠른 시작" 참고.
 >
 > ⚠️ 더미 fixture의 **원문(text)과 날짜는 모두 가짜**다. 모든 `text`는 `[DUMMY]`로 시작하며 실제 법령·안내서·판례·결정문 원문이 아니다. 법적 판단에 쓰지 말 것.
 >
@@ -15,7 +15,7 @@ PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점
 
 | | 설명 |
 |---|---|
-| `POST /search` | 근거 검색. `current`·`pending`만, source_type별 score 내림차순 `top_k_per_source`개 |
+| `POST /search` | 근거 검색. `current`·`pending`만, source_type별 검색 순위(실제 모드: 벡터 + 인용 확장 RRF)로 `top_k_per_source`개(법령·시행령은 조당 최대 2개). 응답은 소스별 1위들, 2위들 … 순으로 교차 배치(같은 자리: 법령 > 시행령 > 고시 > 안내서 > 질의응답 > 사례). `score`는 코사인 유사도 |
 | `POST /classify` | 처리 유형·이탈 요인·법적 요구사항·분기 판정 (가능/불가는 3번 소관). 입력에 없는 인용은 제거하고 evidence_strength 재계산 |
 | `GET /kb/chunks/{chunk_id}` | 청크 원문 조회 (모든 status, `score=null`) |
 | `GET /kb/chunks/{chunk_id}/related` | **[provisional]** 위임 조문·안내서 절·사례 |
@@ -55,10 +55,12 @@ make migrate                    # 3. db/migrations/*.sql 적용 (EMBED_DIM이 �
 # 4. 안내서 PDF를 받아 이름을 맞춰 둔다 (커밋 금지, 무단전재 금지)
 #    data/raw/GUIDE_UNIFIED/v2025-07.pdf  data/raw/SPAM_GUIDE/v2025-12.pdf  data/raw/QA/v2025-12.pdf
 make ingest-sample              # 5. fetch → parse → chunk → load (+임베딩), 샘플 993개 청크
-KB_MODE=real .venv/bin/uvicorn kb.main:app --reload   # 6. 실제 모드 서버
+make run                        # 6. 서버(:8000). 시작할 때 .env를 읽고 kb_mode·저장소 클래스를 한 줄 로그로 남김
 ```
 
 `make test-db`는 `_test` DB에 fixture를 적재해 계약 테스트를 실제 저장소로 다시 돌린다.
+
+검색 평가: `make eval-search [LABEL=A+B]` → `data/eval/qa_gold.jsonl`(QA 목차 99문항 + smoke, 커밋 안 함)로 baseline·v2 기본값(`LABEL=v2-default`)·플래그 조합 비교. 플래그: `KB_SEARCH_CITATION_EXPANSION`(A, 기본 on — `false`로 끄면 v1 벡터만), `KB_SEARCH_TERM_EXPANSION`(B)·`KB_SEARCH_HYBRID`(C, 기본 off, 개발 의존성·`data/dicts` 필요라 Docker 이미지에서는 못 켬). 평가셋은 QA PDF를 받은 뒤 `.venv/bin/python scripts/build_qa_gold.py`로 만든다(정답은 커밋된 `data/eval/qa_gold_keys.jsonl`, 질문은 PDF에서).
 
 단계별로 돌리기: `.venv/bin/python -m ingest {fetch|parse|chunk|load|all} [--doc CODE] [--sample] [--reembed]`. 다시 청킹·재임베딩은 `make reindex`.
 PDF와 `data/raw`·`data/parsed`·`data/chunks`는 커밋하지 않는다(파이프라인으로 다시 만든다).

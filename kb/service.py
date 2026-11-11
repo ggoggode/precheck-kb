@@ -25,7 +25,7 @@ def search(req: SearchRequest, repo: EvidenceRepository) -> SearchResponse:
     with stage("retrieve"):
         hits = repo.search(req)
     with stage("select"):
-        picked = domain.select_search_results(hits.candidates, req.filters, req.top_k_per_source)
+        picked = domain.select_search_results(hits.candidates, req.filters, req.top_k_per_source, hits.rank)
     return SearchResponse(query_tags=hits.query_tags, evidences=picked, request_id=rid)
 
 

@@ -7,4 +7,5 @@ python-multipart==0.0.33
 psycopg[binary]==3.3.8
 httpx==0.28.1
 PyYAML==6.0.3
+python-dotenv==1.2.4
 PyMuPDF==1.28.2

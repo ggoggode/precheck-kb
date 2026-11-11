@@ -1,14 +1,38 @@
 """precheck-kb 더미 서버. 실제 검색·임베딩·LLM 없음. fixture와 메모리 job으로 입출력 계약만 제공한다."""
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from dotenv import load_dotenv
 from fastapi import FastAPI
 
-from kb import api_text, errors
-from kb.observability import timing_middleware
+from kb import api_text, deps, errors
+from kb.observability import startup_logger, timing_middleware
 from kb.routers import chunks, classify, documents, jobs, laws, search
+
+ENV_FILE = Path(__file__).parents[1] / ".env"
+
+
+def startup(env_file: Path = ENV_FILE) -> str:
+    """.env가 있으면 읽고(이미 설정된 환경변수가 우선, override=False) 저장소를 만들어 한 줄 남긴다.
+    import 시점이 아니라 lifespan에서 부른다: 테스트가 kb.main을 import해도 .env(KB_MODE=real 등)를 읽지 않게."""
+    if env_file.is_file():
+        load_dotenv(env_file, override=False)
+    line = f"startup kb_mode={deps.kb_mode()} repository={type(deps.get_repository()).__name__}"
+    startup_logger.info(line)
+    return line
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    startup()
+    yield
+
 
 app = FastAPI(
     title="precheck-kb (dummy)",
     version="0.2.0",
     description=api_text.APP,
+    lifespan=lifespan,
 )
 errors.install(app)
 app.middleware("http")(timing_middleware)

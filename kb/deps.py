@@ -24,10 +24,11 @@ def get_repository() -> EvidenceRepository:
     if kb_mode() == "real":
         from kb.real.embedder import make_embedder
         from kb.real.repository import PgRepository
+        from kb.real.search_flags import SearchSettings
         url = os.environ.get("DATABASE_URL")
         if not url:
             raise RuntimeError("KB_MODE=real needs DATABASE_URL")
-        return PgRepository(url, make_embedder())
+        return PgRepository(url, make_embedder(), SearchSettings.from_env())  # KB_SEARCH_* flags, default off
     raise _unsupported()
 
 

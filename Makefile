@@ -4,7 +4,7 @@ export
 
 PY := .venv/bin/python
 
-.PHONY: db-up migrate test test-db ingest-sample ingest-all reindex
+.PHONY: db-up migrate test test-db ingest-sample ingest-all reindex docker-run
 
 db-up:  ## start Postgres+pgvector and wait until healthy
 	docker compose up -d --wait db
@@ -26,3 +26,11 @@ ingest-all:  ## fetch→parse→chunk→load every manifest doc (PDFs must be in
 
 reindex:  ## re-chunk and re-embed everything from existing raw files (no fetch)
 	$(PY) -m ingest parse && $(PY) -m ingest chunk && $(PY) -m ingest load --reembed
+
+# The container reaches the host's Postgres via host.docker.internal (published port 5432).
+DOCKER_PORT ?= 8000
+DOCKER_DATABASE_URL ?= $(subst @localhost:,@host.docker.internal:,$(subst @127.0.0.1:,@host.docker.internal:,$(DATABASE_URL)))
+
+docker-run:  ## build precheck-kb:real and run it against the host DB (KB_MODE=real; needs db-up + ingest)
+	docker build -t precheck-kb:real .
+	docker run --rm -p $(DOCKER_PORT):8000 --env-file .env -e KB_MODE=real -e DATABASE_URL="$(DOCKER_DATABASE_URL)" precheck-kb:real

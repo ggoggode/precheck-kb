@@ -1,13 +1,23 @@
 """Startup: .env is read in the lifespan (not at import), never overrides the environment, and logs one line."""
+import json
 import logging
 import os
+import subprocess
+import sys
+from pathlib import Path
 
 from kb import deps, main
 
 
-def test_importing_main_does_not_read_dotenv():
-    # tests import kb.main; the repo .env (e.g. KB_MODE=real) must not leak into the test run
-    assert os.environ.get("KB_MODE", "dummy") == "dummy"
+def test_importing_main_does_not_change_environ():
+    """Importing kb.main must not read .env (only the lifespan does). Fresh interpreter, so an earlier import in
+    this test session can't hide it; compares os.environ before/after, whatever the calling shell exports."""
+    code = ("import os, json; before = dict(os.environ); import kb.main; after = dict(os.environ); "
+            "print(json.dumps({k: [before.get(k), after.get(k)] for k in set(before) | set(after) "
+            "if before.get(k) != after.get(k)}))")
+    out = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).parents[1], env=dict(os.environ),
+                         capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1]
+    assert json.loads(out) == {}, f"importing kb.main changed os.environ: {sorted(json.loads(out))}"
 
 
 def test_startup_loads_env_without_override_and_logs_line(tmp_path, monkeypatch, caplog):

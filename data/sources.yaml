@@ -224,7 +224,7 @@ sources:
     version: v2020-12
     priority: P2
     in_sample: false
-    acquisition: { method: manual_download, landing_url: https://pipc.go.kr/np/cop/bbs/selectBoardArticle.do?bbsId=BS217&mCode=D010030000&nttId=7040, save_path: data/raw/GUIDE_ENTRUST/v2020-12.pdf }
+    acquisition: { method: manual_download, landing_url: "https://pipc.go.kr/np/cop/bbs/selectBoardArticle.do?bbsId=BS217&mCode=D010030000&nttId=7040", save_path: data/raw/GUIDE_ENTRUST/v2020-12.pdf }
     kb_status: superseded         # 적재 시 chunks.status 값. 통합 안내서로 대체됨 → 시점 검증 테스트용
     status: to_verify
 
@@ -325,7 +325,7 @@ sources:
     law_area: pipa
     priority: P2
     in_sample: false
-    acquisition: { method: manual_download, landing_url: https://www.data.go.kr/biz/dcat/metadata/15149462.do, save_path: data/raw/DISPUTE/latest.csv }
+    acquisition: { method: manual_download, landing_url: "https://www.data.go.kr/biz/dcat/metadata/15149462.do", save_path: data/raw/DISPUTE/latest.csv }
     chunking: { unit: case }
     notes: 정형 파일이라 PDF 파싱 불필요. 사례집(kopico.go.kr)과 중복 제거
     status: to_verify

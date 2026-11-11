@@ -1,45 +1,56 @@
-# Loads .env (if present) and exports it to every recipe.
--include .env
-export
+# No global `include .env`: it exported KB_MODE=real etc. to every target, including the tests.
+# Targets that need .env source it in their own recipe (.env values win over the shell, as before).
+# Test targets run with the mode/DB/flag variables removed, whatever the calling shell exports.
 
 PY := .venv/bin/python
+# prefix for a recipe line: export every .env assignment into that line's shell (no-op without .env)
+LOAD_ENV := set -a; [ ! -f .env ] || . ./.env; set +a;
+# variables the tests must never inherit (test-db passes its own TEST_DATABASE_URL)
+TEST_UNSET := env -u KB_MODE -u DATABASE_URL -u TEST_DATABASE_URL -u CLASSIFIER_MODE \
+	-u KB_SEARCH_CITATION_EXPANSION -u KB_SEARCH_TERM_EXPANSION -u KB_SEARCH_HYBRID -u KB_SEARCH_TERMS_PATH
 
 .PHONY: run eval-search db-up migrate test test-db ingest-sample ingest-all reindex docker-run
 
-run:  ## API server on :8000 (KB_MODE etc. from .env; kb.main also loads .env at startup)
-	.venv/bin/uvicorn kb.main:app --port 8000
+run:  ## API server on :8000 (KB_MODE etc. from .env)
+	$(LOAD_ENV) .venv/bin/uvicorn kb.main:app --port 8000
 
-# LABEL: baseline | v2-default | A | B | C joined by + (e.g. LABEL=A+B); empty → all six runs
+# LABEL: baseline | v2-default | v2.1 | A | B | C joined by + (e.g. LABEL=A+B); empty → all six runs
 LABEL ?=
 
 eval-search:  ## search ablations on data/eval/qa_gold.jsonl (real DB; cached query embeddings); `make eval-search LABEL=A+B`
-	$(PY) scripts/eval_search.py $(LABEL)
+	$(LOAD_ENV) $(PY) scripts/eval_search.py $(LABEL)
 
 db-up:  ## start Postgres+pgvector and wait until healthy
-	docker compose up -d --wait db
+	$(LOAD_ENV) docker compose up -d --wait db
 
 migrate:  ## apply pending db/migrations/*.sql
-	$(PY) -m db.migrate
+	$(LOAD_ENV) $(PY) -m db.migrate
 
-test:  ## fast tests (no network, no db); same as the PostToolUse hook
-	$(PY) -m pytest -q
+test:  ## fast tests (no network, no db); KB_MODE/DATABASE_URL/CLASSIFIER_MODE/KB_SEARCH_* unset
+	$(TEST_UNSET) $(PY) -m pytest -q
 
+# test DB: TEST_DATABASE_URL from .env, else DATABASE_URL from .env with "_test" appended to the db name.
+# Only that URL is passed; KB_MODE, DATABASE_URL and the flags stay unset.
 test-db:  ## integration tests against the *_test database (needs `make db-up`)
-	$(PY) -m pytest -q -m db
+	@$(LOAD_ENV) url="$${TEST_DATABASE_URL:-$$(printf '%s' "$$DATABASE_URL" | sed -E 's#/([^/?]+)(\?.*)?$$#/\1_test\2#')}"; \
+	[ -n "$$url" ] || { echo "test-db: set DATABASE_URL or TEST_DATABASE_URL in .env" >&2; exit 1; }; \
+	echo "$(PY) -m pytest -q -m db  (TEST_DATABASE_URL=<db>_test)"; \
+	$(TEST_UNSET) TEST_DATABASE_URL="$$url" $(PY) -m pytest -q -m db
 
 ingest-sample:  ## fetch→parse→chunk→load the in_sample docs (needs LAW_OC, embeddings key, db)
-	$(PY) -m ingest all --sample
+	$(LOAD_ENV) $(PY) -m ingest all --sample
 
 ingest-all:  ## fetch→parse→chunk→load every manifest doc (PDFs must be in data/raw)
-	$(PY) -m ingest all
+	$(LOAD_ENV) $(PY) -m ingest all
 
 reindex:  ## re-chunk and re-embed everything from existing raw files (no fetch)
-	$(PY) -m ingest parse && $(PY) -m ingest chunk && $(PY) -m ingest load --reembed
+	$(LOAD_ENV) $(PY) -m ingest parse && $(PY) -m ingest chunk && $(PY) -m ingest load --reembed
 
 # The container reaches the host's Postgres via host.docker.internal (published port 5432).
 DOCKER_PORT ?= 8000
-DOCKER_DATABASE_URL ?= $(subst @localhost:,@host.docker.internal:,$(subst @127.0.0.1:,@host.docker.internal:,$(DATABASE_URL)))
 
 docker-run:  ## build precheck-kb:real and run it against the host DB (KB_MODE=real; needs db-up + ingest)
 	docker build -t precheck-kb:real .
-	docker run --rm -p $(DOCKER_PORT):8000 --env-file .env -e KB_MODE=real -e DATABASE_URL="$(DOCKER_DATABASE_URL)" precheck-kb:real
+	@$(LOAD_ENV) url=$$(printf '%s' "$$DATABASE_URL" | sed -e 's#@localhost:#@host.docker.internal:#' -e 's#@127\.0\.0\.1:#@host.docker.internal:#'); \
+	echo "docker run --rm -p $(DOCKER_PORT):8000 --env-file .env -e KB_MODE=real -e DATABASE_URL=<host.docker.internal> precheck-kb:real"; \
+	docker run --rm -p $(DOCKER_PORT):8000 --env-file .env -e KB_MODE=real -e DATABASE_URL="$$url" precheck-kb:real

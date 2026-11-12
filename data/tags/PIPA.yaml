@@ -1,0 +1,80 @@
+# 개인정보 보호법 처리 유형·의무 주체 태그. 키: 조(PIPA:17) 또는 항(PIPA:26:5, 항 단위 청크가 있는 조만).
+# 적용 순서: defaults → 조 키 → 항 키 (항 키가 같은 필드를 덮어씀, 안 적은 필드는 조 값 유지).
+# 조문이 분명히 말하는 것만 태그. 각 줄 주석 = 근거 문구(원문 그대로).
+# 의무 주체: "개인정보처리자" → provider (= 개인정보를 보유·처리하는 쪽, 우리 회사 쪽. contract.md party 정의).
+# 빈 목록 `[]`을 명시하면 위 단계 값을 덮어씀(예: PIPA:18:4).
+# 태그 안 함(검토 결정 2026-11-12): 제21조(파기), 제27조(영업양도), 제30조(처리방침).
+# 위험 요인 후보(태그 아님, risk_factor는 2번 판단): 제22조의2 → minor, 제23조(민감정보) → sensitive_data.
+# 제24조·제24조의2: 고유식별정보 — 맞는 risk_factor 없음. 나중에 unique_id 검토(enum은 지금 안 바꿈).
+defaults: {}
+
+by_key:
+  # ── 제15조 개인정보의 수집·이용 (조 단위 청크 1개)
+  "PIPA:15":
+    processing_types: [collect_use]   # "개인정보를 수집할 수 있으며 그 수집 목적의 범위에서 이용할 수 있다"
+    obligated_parties: [provider]     # "개인정보처리자는 다음 각 호의 어느 하나에 해당하는 경우에는"
+    # 제3항 "당초 수집 목적과 합리적으로 관련된 범위에서 … 동의 없이 개인정보를 이용할 수 있다" → extra_purpose 아님(검토 결정)
+
+  # ── 제17조 개인정보의 제공 (조 단위 청크 1개)
+  "PIPA:17":
+    processing_types: [provide]       # "정보주체의 개인정보를 제3자에게 제공(공유를 포함한다. 이하 같다)할 수 있다"
+    obligated_parties: [provider]     # "개인정보처리자는 제1항제1호에 따른 동의를 받을 때에는 … 알려야 한다"
+    # 제4항 "당초 수집 목적과 합리적으로 관련된 범위에서 … 동의 없이 개인정보를 제공할 수 있다" → extra_purpose 아님(검토 결정)
+
+  # ── 제18조 개인정보의 목적 외 이용·제공 제한 (항 단위 청크)
+  "PIPA:18":
+    processing_types: [extra_purpose]  # (제2항) "개인정보를 목적 외의 용도로 이용하거나 이를 제3자에게 제공할 수 있다"
+    obligated_parties: [provider]      # (제1항) "개인정보처리자는 … 범위를 초과하여 이용하거나 … 제공하여서는 아니 된다"
+  "PIPA:18:4":
+    obligated_parties: []              # "공공기관은 … 목적 외의 용도로 이용하거나 이를 제3자에게 제공하는 경우에는" (공공기관만 — enum에 없음, 조 값 provider를 비움)
+  "PIPA:18:5":
+    processing_types: [extra_purpose, provide]  # "개인정보를 목적 외의 용도로 제3자에게 제공하는 경우에는"
+    obligated_parties: [provider, recipient]
+    # provider:  "개인정보를 제공받는 자에게 … 제한을 하거나 … 조치를 마련하도록 요청하여야 한다"
+    # recipient: "이 경우 요청을 받은 자는 개인정보의 안전성 확보를 위하여 필요한 조치를 하여야 한다"
+
+  # ── 제19조 개인정보를 제공받은 자의 이용·제공 제한 (조 단위 청크 1개)
+  "PIPA:19":
+    processing_types: [extra_purpose, provide]  # "개인정보를 제공받은 목적 외의 용도로 이용하거나 이를 제3자에게 제공하여서는 아니 된다"
+    obligated_parties: [recipient]              # "개인정보처리자로부터 개인정보를 제공받은 자는"
+
+  # ── 제22조 동의를 받는 방법 (항 단위 청크: 1, 2, 3, 5, 7)
+  "PIPA:22":
+    obligated_parties: [provider]      # (제1항) "개인정보처리자는 … 동의를 받을 때에는 각각의 동의 사항을 구분하여"
+  "PIPA:22:1":
+    processing_types: [collect_use, provide, extra_purpose, ad_message]
+    # collect_use:   "1. 제15조제1항제1호에 따라 동의를 받는 경우"
+    # provide:       "2. 제17조제1항제1호에 따라 동의를 받는 경우"
+    # extra_purpose: "3. 제18조제2항제1호에 따라 동의를 받는 경우"
+    # ad_message:    "7. 재화나 서비스를 홍보하거나 판매를 권유하기 위하여 개인정보의 처리에 대한 동의를 받으려는 경우"
+  "PIPA:22:2":
+    processing_types: [collect_use]    # "개인정보의 수집ㆍ이용 목적, 수집ㆍ이용하려는 개인정보의 항목 등 … 명확히 표시하여"
+  "PIPA:22:5":
+    processing_types: [extra_purpose, ad_message]  # "제1항제3호 및 제7호에 따른 동의를 하지 아니한다는 이유로 … 거부하여서는 아니 된다"
+
+  # ── 제26조 업무위탁에 따른 개인정보의 처리 제한 (항 단위 청크 1–8)
+  "PIPA:26":
+    processing_types: [entrust]        # (제1항) "제3자에게 개인정보의 처리 업무를 위탁하는 경우에는"
+  "PIPA:26:1":
+    obligated_parties: [entruster]     # "개인정보처리자가 제3자에게 개인정보의 처리 업무를 위탁하는 경우에는 … 문서로 하여야 한다"
+  "PIPA:26:2":
+    obligated_parties: [entruster]     # "위탁하는 개인정보처리자(이하 "위탁자"라 한다)는 … 공개하여야 한다"
+  "PIPA:26:3":
+    processing_types: [entrust, ad_message]  # "위탁자가 재화 또는 서비스를 홍보하거나 판매를 권유하는 업무를 위탁하는 경우에는"
+    obligated_parties: [entruster]           # "위탁하는 업무의 내용과 수탁자를 정보주체에게 알려야 한다"
+  "PIPA:26:4":
+    obligated_parties: [entruster]     # "위탁자는 … 수탁자를 교육하고 … 감독하여야 한다"
+  "PIPA:26:5":
+    obligated_parties: [entrustee]     # "수탁자는 … 위탁받은 해당 업무 범위를 초과하여 … 제공하여서는 아니 된다"
+  "PIPA:26:6":
+    processing_types: [re_entrust]     # "위탁받은 개인정보의 처리 업무를 제3자에게 다시 위탁하려는 경우에는"
+    obligated_parties: [entrustee]     # "수탁자는 … 위탁자의 동의를 받아야 한다"
+  "PIPA:26:7":
+    obligated_parties: [entrustee]     # "손해배상책임에 대하여는 수탁자를 개인정보처리자의 소속 직원으로 본다"
+  "PIPA:26:8":
+    obligated_parties: [entrustee]     # "수탁자에 관하여는 제15조부터 제18조까지 … 준용한다"
+
+  # ── 제28조의8 개인정보의 국외 이전 (항 단위 청크 1–6)
+  "PIPA:28-8":
+    processing_types: [cross_border]   # (제1항) "개인정보를 국외로 제공(조회되는 경우를 포함한다)ㆍ처리위탁ㆍ보관(이하 이 절에서 "이전"이라 한다)"
+    obligated_parties: [provider]      # (제1항) "개인정보처리자는 개인정보를 국외로 … 이전하여서는 아니 된다"

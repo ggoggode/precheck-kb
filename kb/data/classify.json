@@ -38,7 +38,7 @@
       "cited_chunk_ids": ["PIPA:17:1@v2023-09-15", "PIPA:17:2@v2023-09-15"]
     },
     {
-      "party": "provider",
+      "party": "all",
       "code": "NETWORK_ACT:50:1",
       "text": "[DUMMY] 광고성 정보를 전송하려면 수신자의 명시적 사전 동의를 받아야 한다.",
       "cited_chunk_ids": ["NETWORK_ACT:50:1@v2024-01-01"]

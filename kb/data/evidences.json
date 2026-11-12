@@ -143,7 +143,7 @@
       "ad_message"
     ],
     "obligated_parties": [
-      "provider"
+      "all"
     ],
     "outcome": null,
     "score": 0.79,
@@ -168,7 +168,7 @@
       "ad_message"
     ],
     "obligated_parties": [
-      "provider"
+      "all"
     ],
     "outcome": null,
     "score": 0.71,

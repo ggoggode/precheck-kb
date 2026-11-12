@@ -69,6 +69,13 @@ class Outcome(StrEnum):
 
 
 class Party(StrEnum):
+    """의무 주체.
+
+    - provider: 개인정보를 보유·처리하는 쪽(우리 회사 쪽). 법 문구 "개인정보처리자"
+    - recipient: 개인정보를 제공받은 자 · entruster/entrustee: 위탁자/수탁자
+    - all: "누구든지"처럼 주체를 한정하지 않는 의무
+    """
+
     provider = "provider"
     recipient = "recipient"
     entruster = "entruster"

@@ -15,7 +15,8 @@ so the prompt is identical across runs. Metrics per item (vs `expect`):
   insufficient  len(result.insufficient) · resolved_by_code: branches the code resolved from a known slot
   tokens, latency_ms (API call time, recorded when the response was cached), cost_usd (PRICES, list price)
   decided_by_rule (issues), table_unmatched, single_candidate_on_unknown_slot, guard_dropped, dropped_requirements,
-  dropped_risks, dropped_topics, merged_branch_issues (v2 post-processing counters; v1.x → 0)
+  dropped_topics, merged_branch_issues (v2-only counters; v1.x → 0); dropped_requirements, dropped_risks,
+  party_overrides, ad_guaranteed, ad_guarantee_insufficient (shared tail, both families)
   oob_cite is measured after alias → chunk_id mapping (classify-v1.2/v2.1: the schema only allows shown aliases)
 Stability (--runs N, use with --no-cache): per item pass rate over runs and branch consistency (all runs produce the
 same resolved types and the same branches).
@@ -174,7 +175,8 @@ def score(expect: dict, result, raw, input_ids: set[str]) -> dict:
 
 
 COUNTERS = ("table_unmatched", "single_candidate_on_unknown_slot", "guard_dropped", "dropped_requirements",
-            "dropped_risks", "dropped_topics", "merged_branch_issues")
+            "dropped_risks", "dropped_topics", "merged_branch_issues", "party_overrides", "ad_guaranteed",
+            "ad_guarantee_insufficient")
 
 
 def signature(result) -> list:

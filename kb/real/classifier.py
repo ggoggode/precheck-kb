@@ -13,9 +13,16 @@ Post-processing here, in order:
      domain.resolve_branches: a known slot resolves type=null issues (decided_by stays llm in v1, counted in
      last_stats["branch_resolved_by_code"]); typed issues drop branches.
      type=null with no branches → insufficient(no_evidence, topic=reason). Issues with the same type merge.
-  3. evidence_strength from the cited chunks' source_types (domain.evidence_strength); undefined combination → weak.
-  4. legal requirement code kept only if its article (조) is the article of a cited law/decree evidence.
-  5. risk_factors deduplicated; insufficient_topics → insufficient(no_evidence); status ok iff issues remain.
+  3. shared deterministic tail (`finish`, both families, table = kb/real/classify_rules.yaml):
+     a. ad guarantee: slots.issue_type has 마케팅, or purpose=marketing, or the query has an ad phrase → an ad_message
+        issue must exist; none from the model → added, decided_by=rule, citing the input evidences tagged ad_message
+        (no such evidence → insufficient(no_evidence, topic=광고·홍보 메시지 전송))
+     b. legal requirements dropped when their cited chunks carry processing_types tags and none is an issue or branch type
+     c. party override: the cited chunks' obligated_parties tags are one single value → party = that value
+     d. risk factors kept only if the table's risk_requires_any condition holds
+     e. evidence_strength from the cited chunks' source_types (domain.evidence_strength); undefined combination → weak
+     f. legal requirement code kept only if its article (조) is the article of a cited law/decree evidence
+  4. risk_factors deduplicated; insufficient_topics → insufficient(no_evidence); status ok iff issues remain.
 """
 import json
 import logging
@@ -24,6 +31,7 @@ from pydantic import ValidationError
 
 from kb import domain
 from kb.ports import ChatModel, EvidenceRepository
+from kb.real import classify_rules
 from kb.real.classify_prompt import PROMPT_VERSION, SCHEMA_NAME, EvidenceView, alias_map, build_messages, output_schema
 from kb.real.llm import LLMError
 from schemas import (
@@ -37,6 +45,7 @@ from schemas import (
     InsufficientReason,
     Issue,
     LegalRequirement,
+    Party,
     ProcessingType,
     RiskFactor,
     SourceType,
@@ -46,6 +55,9 @@ from schemas.evidence import Evidence
 log = logging.getLogger("kb.classifier")
 _META = ("text", "source_type", "source_title", "article_key", "section_path", "status")
 _EVIDENCE_FIELDS = set(Evidence.model_fields)
+AD_TOPIC = "광고·홍보 메시지 전송"
+AD_REASON = "질의·슬롯에 광고·홍보 메시지 전송이 있어 규칙이 추가한 쟁점이다. 영리목적 광고성 정보 전송에 해당한다."
+TAIL_COUNTERS = ("dropped_requirements", "dropped_risks", "party_overrides", "ad_guaranteed", "ad_guarantee_insufficient")
 
 
 def _dedup(xs):
@@ -58,6 +70,10 @@ def _nonempty(t) -> str:
     return t.strip()
 
 
+def _matches(slots: dict, conds: dict[str, frozenset[str]]) -> bool:
+    return any(slots.get(k) in vals for k, vals in conds.items())
+
+
 class LLMClassifier:
     """classify-v1.x: the LLM outputs types and branches; code validates and resolves known slots."""
 
@@ -65,8 +81,9 @@ class LLMClassifier:
     system: str | None = None  # None → classify_prompt.SYSTEM
     schema_name = SCHEMA_NAME
 
-    def __init__(self, chat: ChatModel, repo: EvidenceRepository):
+    def __init__(self, chat: ChatModel, repo: EvidenceRepository, table: classify_rules.RuleTable | None = None):
         self.chat, self.repo = chat, repo
+        self.table = table or classify_rules.load()  # shared tail: ad guarantee + risk conditions (v2: rules too)
         self.last_stats: dict = {}  # per call: dropped elements, evidences without text, usage (eval reads it)
         self._aliases: dict[str, str] = {}  # alias → chunk_id of the current call
 
@@ -190,16 +207,61 @@ class LLMClassifier:
                 kept.append(issue)
         result.issues = kept
 
-        self.finish(result, views)
+        self.finish(result, req, views)
         result.insufficient += [Insufficient(topic=t, reason=InsufficientReason.no_evidence) for t in topics]
         if not result.issues:
             result.status = ClassifyStatus.insufficient_evidence
         return result
 
-    @staticmethod
-    def finish(result: ClassifyResult, views: list[EvidenceView]) -> None:
-        """Shared tail: evidence_strength by rule (undefined → weak); requirement code kept only if its 조 is a
-        cited law/decree evidence's 조."""
+    def finish(self, result: ClassifyResult, req: ClassifyRequest, views: list[EvidenceView]) -> None:
+        """Shared deterministic tail (both families; module docstring step 3): ad guarantee, requirement tag filter,
+        party override, risk filter, evidence_strength, requirement code check. Counters in last_stats."""
+        st = self.last_stats
+        for k in TAIL_COUNTERS:
+            st[k] = 0
+        slots = dict(req.slots)
+        tags = {v.chunk_id: set(v.processing_types) for v in views}
+        parties = {v.chunk_id: set(v.obligated_parties) for v in views}
+
+        # a. ad guarantee
+        ad = self.table.ad_guarantee
+        if ad and ad.triggered(req.query, slots) and not any(i.type == ProcessingType.ad_message for i in result.issues):
+            cites = [v.chunk_id for v in views if ProcessingType.ad_message.value in v.processing_types]
+            if cites:
+                result.issues.append(Issue(type=ProcessingType.ad_message, reason=AD_REASON, decided_by=DecidedBy.rule,
+                                           cited_chunk_ids=cites, evidence_strength=EvidenceStrength.weak))
+                st["ad_guaranteed"] = 1
+            else:
+                result.insufficient.append(Insufficient(topic=AD_TOPIC, reason=InsufficientReason.no_evidence))
+                st["ad_guarantee_insufficient"] = 1
+
+        # b. requirements whose tagged citations match no final type (issue types + branch types)
+        final_types = {i.type.value for i in result.issues if i.type} | \
+                      {b.type.value for i in result.issues for b in i.branches}
+        kept = []
+        for lr in result.legal_requirements:
+            cited_tags = set().union(*(tags.get(c, set()) for c in lr.cited_chunk_ids)) if lr.cited_chunk_ids else set()
+            if cited_tags and not cited_tags & final_types:
+                st["dropped_requirements"] += 1
+            else:
+                kept.append(lr)
+        result.legal_requirements = kept
+
+        # c. party override from a single-valued obligated_parties tag
+        for lr in result.legal_requirements:
+            tagged = [parties[c] for c in lr.cited_chunk_ids if parties.get(c)]
+            union = set().union(*tagged) if tagged else set()
+            if len(union) == 1 and (p := next(iter(union))) in Party._value2member_map_ and lr.party != Party(p):
+                lr.party = Party(p)
+                st["party_overrides"] += 1
+
+        # d. risk factors need their slot condition
+        risks = [r for r in result.risk_factors
+                 if r not in self.table.risk_requires_any or _matches(slots, self.table.risk_requires_any[r])]
+        st["dropped_risks"] = len(result.risk_factors) - len(risks)
+        result.risk_factors = risks
+
+        # e, f. strength and requirement code
         types = {v.chunk_id: SourceType(v.source_type) for v in views
                  if v.source_type in SourceType._value2member_map_}
         for issue in result.issues:

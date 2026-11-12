@@ -51,3 +51,11 @@ text_only:
 # 위험 요인: 슬롯 조건이 맞을 때만 남김(아니면 버림, dropped_risks).
 risk_requires_any:
   recipient_own_purpose: {counterparty_use: [own_use], storage: [ai_training]}
+
+# 광고 보장(공통 단계, v1.x·v2.x 모두): 아래 조건 중 하나면 ad_message 쟁점이 반드시 있어야 한다. 모델이 안 냈으면
+# processing_types 태그에 ad_message가 있는 입력 근거를 인용해 규칙이 추가(decided_by=rule), 그런 근거가 없으면 insufficient.
+ad_guarantee:
+  issue_type_any: [마케팅]
+  purpose_any: [marketing]
+  query_contains_any: [광고 문자, 홍보 문자, 광고 메일, 홍보 메일, 광고 메시지, 홍보 메시지, 광고성 정보, 광고성 문자, 마케팅 문자,
+                       마케팅 메시지, 마케팅 메일, 광고를 보내, 광고를 전송, 홍보를 보내, 광고 푸시, 홍보 푸시, 광고 전송, 홍보 전송]

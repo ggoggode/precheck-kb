@@ -15,7 +15,9 @@ from schemas import Party, ProcessingType, RiskFactor
 
 # v1.1: slot glossary, decision table, worked branch example, "every activity", party default from chunk tags.
 # v1.2: evidence aliases E1..En (citation enum per call), ad sending is always its own issue. Env selector stays v1.1.
-PROMPT_VERSION = "classify-v1.2"
+# v1.3: prompt unchanged; shared deterministic tail (ad guarantee, requirement tag filter, party override, risk filter)
+#       now applies to this family too (classifier.LLMClassifier.finish).
+PROMPT_VERSION = "classify-v1.3"
 SCHEMA_NAME = "classify_v1"
 MAX_EVIDENCE_CHARS = 2000  # per evidence; KB chunks are ≤ ~1,900 chars
 

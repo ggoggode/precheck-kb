@@ -16,15 +16,14 @@ Post-processing, in order (all deterministic):
   3. merge: same-type issues; type=null branch issues that the same rule or guard produced (citations union, first
      reason kept; merged_branch_issues). Strength is recomputed from the union in step 7
   4. LLM insufficient topics that mention a branch slot key or the rule's topic_keywords are removed
-  5. legal requirements dropped when their cited chunks carry processing_types tags and none is an issue or branch type
-  6. risk factors kept only if the table's risk_requires_any condition holds (dropped_risks)
-  7. shared tail (LLMClassifier.finish): evidence_strength, requirement code check; status
+  5. shared tail (LLMClassifier.finish, both families): ad guarantee, requirement tag filter, party override, risk
+     filter, evidence_strength, requirement code check; then status
 Then kb.service applies the contract rules (citation filter, strength recompute).
 """
 from dataclasses import dataclass
 
 from kb.real import classify_rules, slot_glossary
-from kb.real.classifier import LLMClassifier, _dedup, _nonempty
+from kb.real.classifier import LLMClassifier, _dedup, _matches, _nonempty
 from kb.real.classify_prompt import EvidenceView, alias_map
 from kb.real.classify_prompt_v2 import PROMPT_VERSION, SCHEMA_NAME, SYSTEM, output_schema
 from schemas import (
@@ -51,17 +50,12 @@ class Activity:
     reason: str
 
 
-def _matches(slots: dict, conds: dict[str, frozenset[str]]) -> bool:
-    return any(slots.get(k) in vals for k, vals in conds.items())
-
-
 class LLMClassifierV2(LLMClassifier):
     prompt_version = PROMPT_VERSION
     system, schema_name = SYSTEM, SCHEMA_NAME
 
     def __init__(self, chat, repo, table: classify_rules.RuleTable | None = None):
-        super().__init__(chat, repo)
-        self.table = table or classify_rules.load()
+        super().__init__(chat, repo, table)
 
     def output_schema(self, views: list[EvidenceView]) -> dict:
         return output_schema(list(alias_map(views)))
@@ -83,7 +77,7 @@ class LLMClassifierV2(LLMClassifier):
         st = self.last_stats
         st.setdefault("dropped", {})
         for k in ("decided_by_rule", "table_unmatched", "guard_dropped", "single_candidate_on_unknown_slot",
-                  "dropped_requirements", "dropped_risks", "dropped_topics", "merged_branch_issues"):
+                  "dropped_topics", "merged_branch_issues"):
             st[k] = 0
         self._aliases = alias_map(views)
         slots = dict(req.slots)
@@ -168,22 +162,9 @@ class LLMClassifierV2(LLMClassifier):
         kept_topics = [t for t in topics if not any(k in t for k in branch_keywords)]
         st["dropped_topics"] = len(topics) - len(kept_topics)
 
-        final_types = {i.type.value for i in merged if i.type} | {b.type.value for i in merged for b in i.branches}
-        tags = {v.chunk_id: set(v.processing_types) for v in views}
-        kept_reqs = []
-        for lr in reqs:
-            cited_tags = set().union(*(tags.get(c, set()) for c in lr.cited_chunk_ids)) if lr.cited_chunk_ids else set()
-            if cited_tags and not cited_tags & final_types:
-                st["dropped_requirements"] += 1
-            else:
-                kept_reqs.append(lr)
-        kept_risks = [r for r in risks
-                      if r not in self.table.risk_requires_any or _matches(slots, self.table.risk_requires_any[r])]
-        st["dropped_risks"] = len(risks) - len(kept_risks)
-
-        result = ClassifyResult(status=ClassifyStatus.ok, issues=merged, risk_factors=kept_risks,
-                                legal_requirements=kept_reqs, insufficient=insufficient)
-        self.finish(result, views)
+        result = ClassifyResult(status=ClassifyStatus.ok, issues=merged, risk_factors=risks,
+                                legal_requirements=reqs, insufficient=insufficient)
+        self.finish(result, req, views)
         result.insufficient += [Insufficient(topic=t, reason=InsufficientReason.no_evidence) for t in kept_topics]
         if not result.issues:
             result.status = ClassifyStatus.insufficient_evidence

@@ -39,11 +39,27 @@ class TextOnly:
 
 
 @dataclass(frozen=True)
+class AdGuarantee:
+    """Shared tail: when triggered, an ad_message issue must exist (added by rule if the model gave none)."""
+
+    issue_type_any: frozenset[str]
+    purpose_any: frozenset[str]
+    query_contains_any: tuple[str, ...]
+
+    def triggered(self, query: str, slots: dict) -> bool:
+        issue_types = slots.get("issue_type") or []
+        return bool(set(issue_types if isinstance(issue_types, list) else []) & self.issue_type_any) \
+            or slots.get("purpose") in self.purpose_any \
+            or any(p in query for p in self.query_contains_any)
+
+
+@dataclass(frozen=True)
 class RuleTable:
     rules: tuple[Rule, ...]
     guards: tuple[Guard, ...]
     text_only: tuple[TextOnly, ...]
     risk_requires_any: dict[RiskFactor, dict[str, frozenset[str]]]
+    ad_guarantee: AdGuarantee | None = None
 
     def rules_for(self, candidates: frozenset[ProcessingType]) -> list[Rule]:
         return [r for r in self.rules if r.candidates == candidates]
@@ -104,4 +120,13 @@ def load(path: Path = RULES_PATH) -> RuleTable:
     risks = {}
     for k, conds in (data.get("risk_requires_any") or {}).items():
         risks[RiskFactor(k)] = _conds(f"{path.name}:risk_requires_any:{k}", conds)
-    return RuleTable(tuple(rules), tuple(guards), tuple(text_only), risks)
+    ad = None
+    if (a := data.get("ad_guarantee")) is not None:
+        where = f"{path.name}:ad_guarantee"
+        bad = [v for v in a.get("issue_type_any") or [] if v not in slot_glossary.LIST_SLOT_VALUES["issue_type"]]
+        if bad:
+            raise ValueError(f"{where}: issue_type has no value(s) {bad}")
+        _check_slot(where, "purpose", a.get("purpose_any") or [])
+        ad = AdGuarantee(frozenset(a.get("issue_type_any") or []), frozenset(a.get("purpose_any") or []),
+                         tuple(a.get("query_contains_any") or []))
+    return RuleTable(tuple(rules), tuple(guards), tuple(text_only), risks, ad)

@@ -174,8 +174,56 @@ def test_legal_requirement_code_must_match_a_cited_law_article():
             {"party": "provider", "code": "PIPA:17", "text": "동의", "cited_chunk_ids": [LAW17]},
             {"party": "entruster", "code": "PIPA:99", "text": "문서", "cited_chunk_ids": [LAW26]},
             {"party": "provider", "code": "PIPA:17", "text": "안내서만", "cited_chunk_ids": [GUIDE]}]
-    _, r = run(out([issue("provide", [LAW17])], reqs=reqs), req())
+    _, r = run(out([issue("provide", [LAW17]), issue("entrust", [LAW26])], reqs=reqs), req())
     assert [lr.code for lr in r.legal_requirements] == ["PIPA:17:2", "PIPA:17", None, None]
+
+
+# ---- shared tail (both families) ----
+NET50 = "NETWORK_ACT:50:1@v2024-01-01"  # fixture tags: processing_types [ad_message], obligated_parties [all]
+
+
+def test_tail_risk_filter_applies_to_v1():
+    o = out([issue(None, [LAW17, LAW26], branches=BRANCHES)], risks=["recipient_own_purpose", "minor"])
+    clf, r = run(o, req({"counterparty_use": "unknown"}))
+    assert r.risk_factors == ["minor"] and clf.last_stats["dropped_risks"] == 1
+    _, r = run(o, req({"counterparty_use": "own_use"}))
+    assert r.risk_factors == ["recipient_own_purpose", "minor"]
+
+
+def test_tail_requirement_tag_filter_and_party_override():
+    reqs = [{"party": "provider", "code": "PIPA:26:1", "text": "위탁 문서", "cited_chunk_ids": [LAW26]},  # tag entruster
+            {"party": "provider", "code": "PIPA:17", "text": "제공 동의", "cited_chunk_ids": [LAW17]},  # tagged provide only
+            {"party": "provider", "code": None, "text": "안내서", "cited_chunk_ids": [GUIDE]}]  # tags provider+entruster
+    clf, r = run(out([issue("entrust", [LAW26])], reqs=reqs), req())
+    assert [(lr.code, lr.party) for lr in r.legal_requirements] == [("PIPA:26:1", "entruster"), (None, "provider")]
+    assert clf.last_stats["party_overrides"] == 1 and clf.last_stats["dropped_requirements"] == 1
+
+
+@pytest.mark.parametrize("slots,query", [
+    ({"issue_type": ["마케팅"]}, "응모자 정보를 제휴사에 넘긴다"),
+    ({"purpose": "marketing"}, "응모자 정보를 제휴사에 넘긴다"),
+    ({}, "응모자에게 홍보 문자를 보낸다"),
+])
+def test_tail_ad_guarantee_adds_rule_issue_with_ad_tagged_evidence(slots, query):
+    o = out([issue("collect_use", [LAW15])])
+    chat = FakeChat(o)
+    clf = LLMClassifier(chat, FixtureRepository())
+    r = service.classify(ClassifyRequest(query=query, slots=slots, evidences_with_labels=[
+        {"chunk_id": i} for i in (LAW15, NET50, LAW17)]), clf, FixtureRepository())
+    assert [(i.type, i.decided_by, i.cited_chunk_ids) for i in r.issues] == \
+        [("collect_use", "llm", [LAW15]), ("ad_message", "rule", [NET50])]
+    assert r.issues[1].evidence_strength == "moderate" and clf.last_stats["ad_guaranteed"] == 1
+
+
+def test_tail_ad_guarantee_not_triggered_or_already_present_or_no_evidence():
+    clf, r = run(out([issue("collect_use", [LAW15])]), req({"purpose": "event"}))
+    assert [i.type for i in r.issues] == ["collect_use"] and clf.last_stats["ad_guaranteed"] == 0
+    o = out([issue("ad_message", [LAW15], reason="모델이 낸 광고 쟁점")])
+    clf, r = run(o, req({"purpose": "marketing"}))
+    assert [(i.type, i.decided_by) for i in r.issues] == [("ad_message", "llm")] and clf.last_stats["ad_guaranteed"] == 0
+    clf, r = run(out([issue("collect_use", [LAW15])]), req({"purpose": "marketing"}))  # no ad_message-tagged input
+    assert [i.type for i in r.issues] == ["collect_use"] and clf.last_stats["ad_guarantee_insufficient"] == 1
+    assert ("광고·홍보 메시지 전송", "no_evidence") in [(x.topic, x.reason) for x in r.insufficient]
 
 
 def test_unparseable_output_is_upstream_error_502(monkeypatch):
@@ -266,7 +314,7 @@ def test_classifier_mode_unknown_fails(fresh_deps):
 
 def test_prompt_v11_has_glossary_and_party_tags():
     from kb.real import slot_glossary
-    assert "classify-v1.2" == __import__("kb.real.classify_prompt", fromlist=["x"]).PROMPT_VERSION
+    assert "classify-v1.3" == __import__("kb.real.classify_prompt", fromlist=["x"]).PROMPT_VERSION
     assert slot_glossary.render() in SYSTEM and "{SLOT_GLOSSARY}" not in SYSTEM
     assert "ad_message 쟁점 하나로 따로" in SYSTEM and "근거 id(E1, E2, …)로만 인용" in SYSTEM  # ads own issue; aliases
     for key in ("counterparty_use", "counterparty", "storage", "purpose", "data_items", "data_origin"):

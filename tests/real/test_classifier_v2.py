@@ -57,7 +57,8 @@ def test_real_table_loads_and_prompt_uses_v2_schema():
     msgs, name, schema = clf.chat.calls[0]
     shown = clf.last_stats["evidences_shown"]
     assert name == "classify_v2" and schema == output_schema([f"E{i}" for i in range(1, shown + 1)])
-    assert msgs[0]["content"] == SYSTEM and PROMPT_VERSION == "classify-v2.1"
+    assert msgs[0]["content"] == SYSTEM and PROMPT_VERSION == "classify-v2.2"
+    assert t.ad_guarantee and "마케팅" in t.ad_guarantee.issue_type_any and "광고 문자" in t.ad_guarantee.query_contains_any
     assert "vendor_training_use" not in SYSTEM and "foreign_vendor" in SYSTEM
     assert "[ad_message] 활동 하나로 따로" in SYSTEM and "근거 id(E1, E2, …)로만 인용" in SYSTEM
     assert LAW17 not in msgs[1]["content"] and "[E1]" in msgs[1]["content"]
@@ -121,7 +122,7 @@ def test_same_pair_rules_split_by_deciding_slot_then_known_slot():
 
 def test_reuse_always_branches_even_if_slot_given():
     _, r = run(out([act(["collect_use", "extra_purpose"], cites=(LAW15,), slot="purpose_relation")]),
-               purpose="marketing")
+               purpose="analytics")  # a determined slot; marketing would also trigger the ad guarantee
     [i] = r.issues
     assert i.type is None and {b.type.value for b in i.branches} == {"collect_use", "extra_purpose"}
     assert [k for b in i.branches for k in b.if_] == ["purpose_relation"] * 3
@@ -180,6 +181,15 @@ def test_requirements_filtered_by_final_types_and_risks_by_slots():
     assert "recipient_own_purpose" in r.risk_factors
 
 
+def test_ad_guarantee_runs_before_the_requirement_filter():
+    reqs = [{"party": "provider", "code": "NETWORK_ACT:50", "text": "수신 동의", "cited_chunk_ids": [NET50]}]
+    o = out([act(["collect_use", "extra_purpose"], cites=(LAW15,), slot="purpose_relation", activity="광고에 재이용")], reqs=reqs)
+    clf, r = run(o, query="구매 이력으로 맞춤형 광고 문자를 보낸다", purpose="marketing")
+    assert [(i.type, i.decided_by) for i in r.issues] == [(None, "rule"), ("ad_message", "rule")]
+    assert [(lr.code, lr.party) for lr in r.legal_requirements] == [("NETWORK_ACT:50", "all")]  # kept + party from tag
+    assert clf.last_stats["ad_guaranteed"] == 1 and clf.last_stats["party_overrides"] == 1
+
+
 def test_invalid_activity_dropped_alone():
     o = out([act([]), act(["nope"]), {**act(["provide"]), "deciding_slot": "made_up"}, act(["collect_use"], cites=(LAW15,))])
     clf, r = run(o)
@@ -194,6 +204,8 @@ def test_invalid_activity_dropped_alone():
                 {"id": "b", "candidates": ["entrust", "provide"], "slot": "storage", "map": {}}]}, "share"),
     ({"rules": [{"id": "x", "candidates": ["provide", "entrust"], "slot": "storage", "map": {"foreign": "cross_border"}}]},
      "must be candidates"),
+    ({"ad_guarantee": {"issue_type_any": ["광고"]}}, "issue_type has no value"),
+    ({"ad_guarantee": {"purpose_any": ["ads"]}}, "no value"),
 ])
 def test_table_validation(tmp_path, patch, msg):
     p = tmp_path / "t.yaml"

@@ -85,6 +85,16 @@ def no_evidence_result(topic: str) -> ClassifyResult:
     )
 
 
+def citable(ref: EvidenceRef) -> bool:
+    """입력 근거가 인용 가능한가: 2번이 붙인 라벨 is_valid가 false면 인용 대상이 아니다(보여주지도, 인용하지도 않음).
+    다른 라벨은 통과만 시킨다."""
+    return (ref.model_extra or {}).get("is_valid") is not False
+
+
+def citable_ids(evidences: Iterable[EvidenceRef]) -> set[str]:
+    return {e.chunk_id for e in evidences if citable(e)}
+
+
 def verify_citations(result: ClassifyResult, input_ids: set[str], topic_of: Callable[[Issue], str]) -> ClassifyResult:
     """입력 근거에 없는 인용을 뺀다. 인용이 없는 쟁점 → insufficient, 인용이 없는 법적 요구사항 → 삭제.
     쟁점이 남지 않으면 insufficient_evidence."""
@@ -102,6 +112,34 @@ def verify_citations(result: ClassifyResult, input_ids: set[str], topic_of: Call
     if not result.issues:
         result.status = ClassifyStatus.insufficient_evidence
     return result
+
+
+UNKNOWN_SLOT_VALUES = frozenset({None, "", "unknown"})
+
+
+def slot_known(slots: Mapping, key: str) -> bool:
+    """A slot is known when present with a value other than None / "" / "unknown"."""
+    return key in slots and slots[key] not in UNKNOWN_SLOT_VALUES
+
+
+def resolve_branches(result: ClassifyResult, slots: Mapping) -> int:
+    """Invariant "known slot → resolved type, no branches", in place: an issue with type=null whose branches all
+    hang on one slot that is known gets the matching branch's type and branches=[] (decided_by unchanged).
+    Issues with a type lose their branches. No matching branch → left unresolved (the caller logs it).
+    Returns how many issues it resolved."""
+    resolved = 0
+    for issue in result.issues:
+        if issue.type is not None:
+            issue.branches = []
+            continue
+        keys = {k for b in issue.branches for k in b.if_}
+        if len(keys) != 1 or not slot_known(slots, key := next(iter(keys))):
+            continue
+        match = next((b for b in issue.branches if str(b.if_[key]) == str(slots[key])), None)
+        if match:
+            issue.type, issue.branches = match.type, []
+            resolved += 1
+    return resolved
 
 
 def evidence_strength(types: set[SourceType]) -> EvidenceStrength | None:

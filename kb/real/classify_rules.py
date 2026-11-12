@@ -1,0 +1,132 @@
+"""Loads and validates the classify v2 decision table (kb/real/classify_rules.yaml). Invalid table → ValueError
+at load (server startup in llm v2 mode). The table lives under kb/ because the runtime image ships only kb/ and schemas/."""
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+from kb.real import slot_glossary
+from schemas import ProcessingType, RiskFactor
+
+RULES_PATH = Path(__file__).with_name("classify_rules.yaml")
+
+
+@dataclass(frozen=True)
+class Rule:
+    id: str
+    candidates: frozenset[ProcessingType]
+    slot: str
+    map: dict[str, ProcessingType]
+    always_branch: bool = False
+    topic_keywords: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Guard:
+    id: str
+    types: frozenset[ProcessingType]
+    keep_if_any: dict[str, frozenset[str]]
+    drop_if_any: dict[str, frozenset[str]]
+    branch_slot: str | None = None
+    branch_value: str | None = None
+
+
+@dataclass(frozen=True)
+class TextOnly:
+    id: str
+    type: ProcessingType
+    query_contains_any: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class AdGuarantee:
+    """Shared tail: when triggered, an ad_message issue must exist (added by rule if the model gave none)."""
+
+    issue_type_any: frozenset[str]
+    purpose_any: frozenset[str]
+    query_contains_any: tuple[str, ...]
+
+    def triggered(self, query: str, slots: dict) -> bool:
+        issue_types = slots.get("issue_type") or []
+        return bool(set(issue_types if isinstance(issue_types, list) else []) & self.issue_type_any) \
+            or slots.get("purpose") in self.purpose_any \
+            or any(p in query for p in self.query_contains_any)
+
+
+@dataclass(frozen=True)
+class RuleTable:
+    rules: tuple[Rule, ...]
+    guards: tuple[Guard, ...]
+    text_only: tuple[TextOnly, ...]
+    risk_requires_any: dict[RiskFactor, dict[str, frozenset[str]]]
+    ad_guarantee: AdGuarantee | None = None
+
+    def rules_for(self, candidates: frozenset[ProcessingType]) -> list[Rule]:
+        return [r for r in self.rules if r.candidates == candidates]
+
+
+def _check_slot(where: str, slot: str, values) -> None:
+    allowed = slot_glossary.all_branch_slots()
+    if slot not in allowed:
+        raise ValueError(f"{where}: unknown slot {slot!r}")
+    bad = [v for v in values if v not in allowed[slot]]
+    if bad:
+        raise ValueError(f"{where}: slot {slot} has no value(s) {bad}")
+
+
+def _conds(where: str, d: dict | None) -> dict[str, frozenset[str]]:
+    out = {}
+    for slot, vals in (d or {}).items():
+        _check_slot(where, slot, vals)
+        out[slot] = frozenset(vals)
+    return out
+
+
+def _types(where: str, vals) -> frozenset[ProcessingType]:
+    try:
+        return frozenset(ProcessingType(v) for v in vals)
+    except ValueError as e:
+        raise ValueError(f"{where}: {e}") from e
+
+
+def load(path: Path = RULES_PATH) -> RuleTable:
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    rules = []
+    for r in data.get("rules") or []:
+        where = f"{path.name}:rules:{r.get('id')}"
+        cands = _types(where, r["candidates"])
+        if len(cands) < 2:
+            raise ValueError(f"{where}: a rule needs ≥2 candidate types")
+        _check_slot(where, r["slot"], r["map"].keys())
+        mapped = {str(k): ProcessingType(v) for k, v in r["map"].items()}
+        if not set(mapped.values()) <= cands:
+            raise ValueError(f"{where}: map types must be candidates")
+        rules.append(Rule(r["id"], cands, r["slot"], mapped, bool(r.get("always_branch")),
+                          tuple(r.get("topic_keywords") or ())))
+    for i, a in enumerate(rules):
+        for b in rules[i + 1:]:
+            if a.candidates == b.candidates and a.slot == b.slot:
+                raise ValueError(f"{path.name}: rules {a.id} and {b.id} share candidates and slot")
+    guards = []
+    for g in data.get("guards") or []:
+        where = f"{path.name}:guards:{g.get('id')}"
+        types = _types(where, g.get("types") or [g["type"]])
+        if g.get("branch_slot"):
+            _check_slot(where, g["branch_slot"], [g["branch_value"]])
+        guards.append(Guard(g["id"], types, _conds(where, g.get("keep_if_any")), _conds(where, g.get("drop_if_any")),
+                            g.get("branch_slot"), g.get("branch_value")))
+    text_only = [TextOnly(t["id"], ProcessingType(t["type"]), tuple(t["query_contains_any"]))
+                 for t in data.get("text_only") or []]
+    risks = {}
+    for k, conds in (data.get("risk_requires_any") or {}).items():
+        risks[RiskFactor(k)] = _conds(f"{path.name}:risk_requires_any:{k}", conds)
+    ad = None
+    if (a := data.get("ad_guarantee")) is not None:
+        where = f"{path.name}:ad_guarantee"
+        bad = [v for v in a.get("issue_type_any") or [] if v not in slot_glossary.LIST_SLOT_VALUES["issue_type"]]
+        if bad:
+            raise ValueError(f"{where}: issue_type has no value(s) {bad}")
+        _check_slot(where, "purpose", a.get("purpose_any") or [])
+        ad = AdGuarantee(frozenset(a.get("issue_type_any") or []), frozenset(a.get("purpose_any") or []),
+                         tuple(a.get("query_contains_any") or []))
+    return RuleTable(tuple(rules), tuple(guards), tuple(text_only), risks, ad)

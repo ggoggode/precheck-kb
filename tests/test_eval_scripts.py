@@ -87,6 +87,8 @@ def test_insert_row_goes_into_the_table_not_after_later_sections():
     out = ev.insert_row(text, "| 2026-11-12 | b |")
     assert out == "# t\n\n| 날짜 | x |\n|---|---|\n| 2026-11-11 | a |\n| 2026-11-12 | b |\n\n## 결론\n\n- note\n"
     assert ev.insert_row("# t\n", "| 2026-11-12 | b |") == "# t\n| 2026-11-12 | b |\n"
+    two = "| 2026-11-11 | a |\n\n## 판정\n\n| 2026-11-12 | classify |\n"
+    assert ev.insert_row(two, "| 2026-11-12 | b |") == "| 2026-11-11 | a |\n| 2026-11-12 | b |\n\n## 판정\n\n| 2026-11-12 | classify |\n"
 
 
 class _CountingInner:
@@ -127,3 +129,94 @@ def test_eval_search_cli_defaults_offline():
     assert p.parse_args(["B", "--online"]).online is True
     with pytest.raises(SystemExit):
         p.parse_args(["--offline", "--online"])
+
+
+# ---- eval_classify ----
+ec = _load("eval_classify")
+
+
+def test_eval_classify_cli_defaults_offline():
+    p = ec.build_parser()
+    assert p.parse_args([]).online is False and p.parse_args(["--online"]).online is True
+
+
+def test_cached_chat_offline_miss_exits_without_call(tmp_path, monkeypatch):
+    chat = ec.CachedChat(tmp_path / "c.json", "m", offline=True, api_key="sk-x")
+    monkeypatch.setattr(chat._api, "complete", lambda *a: pytest.fail("API called offline"))
+    with pytest.raises(SystemExit) as e:
+        chat.complete([{"role": "user", "content": "q"}], "s", {})
+    assert e.value.code == 2 and not (tmp_path / "c.json").exists()
+
+
+def test_cached_chat_online_caches_by_request_body(tmp_path, monkeypatch):
+    from kb.ports import ChatResult
+    calls = []
+    chat = ec.CachedChat(tmp_path / "c.json", "m", offline=False, api_key="sk-x")
+    monkeypatch.setattr(chat._api, "complete",
+                        lambda *a: calls.append(a) or ChatResult(content="{}", model="m", usage={"prompt_tokens": 1}))
+    msgs = [{"role": "user", "content": "q"}]
+    assert chat.complete(msgs, "s", {}).content == "{}"
+    again = ec.CachedChat(tmp_path / "c.json", "m", offline=True)  # reload from disk, offline
+    assert again.complete(msgs, "s", {}).content == "{}" and len(calls) == 1
+    with pytest.raises(SystemExit):
+        again.complete([{"role": "user", "content": "other"}], "s", {})
+    with pytest.raises(SystemExit):  # another model is another key
+        ec.CachedChat(tmp_path / "c.json", "m2", offline=True).complete(msgs, "s", {})
+
+
+def test_classify_score():
+    from schemas import ClassifyResult
+    res = ClassifyResult.model_validate({"status": "ok", "risk_factors": ["recipient_own_purpose"], "issues": [
+        {"type": "collect_use", "reason": "r", "decided_by": "llm", "cited_chunk_ids": ["A"], "evidence_strength": "weak"},
+        {"type": None, "reason": "r", "decided_by": "llm", "cited_chunk_ids": ["A"], "evidence_strength": "weak",
+         "branches": [{"if": {"s": "x"}, "type": "entrust"}, {"if": {"s": "maybe"}, "type": "provide"}]}],
+        "insufficient": [{"topic": "t", "reason": "no_evidence"}],
+        "legal_requirements": [{"party": "provider", "code": "PIPA:17:1", "text": "t", "cited_chunk_ids": ["A"]}]})
+    raw = res.model_copy(deep=True)
+    raw.issues[0].cited_chunk_ids = ["A", "FAKE"]
+    expect = {"status": "ok", "types_core": [], "types_secondary": ["collect_use", "ad_message"],
+              "types_forbidden": ["provide"],
+              "branch": {"slot": "s", "values": {"x": "entrust", "y": "provide"}},
+              "risk_required": ["recipient_own_purpose"], "risk_forbidden": [],
+              "requirements": [{"article": "PIPA:17", "party": "provider"},
+                               {"article": "NETWORK_ACT:50", "party": "all", "bonus": True}]}
+    m = ec.score(expect, res, raw, {"A"})
+    assert m == {"status": True, "type_acc_core": True, "type_acc_full": False, "forbidden": True, "branch_exp": True, "branch_prod": True,
+                 "branch_ok": True, "branch_exact": False, "risk": True, "req_recall": 1.0, "req_bonus": 0.0,
+                 "oob_cite": 0.25, "insufficient": 1}
+    assert ec.passed(m) is False  # oob citation before filtering
+    expect["branch"] = None
+    m2 = ec.score(expect, res, raw, {"A"})
+    assert m2["branch_ok"] is False and m2["branch_exp"] is False
+    assert ec.cost_usd("gpt-4.1-mini", {"prompt_tokens": 1_000_000, "completion_tokens": 0}) == 0.4
+    assert ec.cost_usd("unknown-model", {}) is None
+
+
+def test_cached_chat_no_cache_always_calls_and_never_writes(tmp_path, monkeypatch):
+    from kb.ports import ChatResult
+    calls = []
+    chat = ec.CachedChat(tmp_path / "c.json", "m", offline=False, api_key="sk-x", use_cache=False)
+    monkeypatch.setattr(chat._api, "complete", lambda *a: calls.append(a) or ChatResult(content="{}", model="m", usage={}))
+    msgs = [{"role": "user", "content": "q"}]
+    chat.complete(msgs, "s", {})
+    chat.complete(msgs, "s", {})
+    assert len(calls) == 2 and chat.misses == 2 and not (tmp_path / "c.json").exists()
+    with pytest.raises(SystemExit):
+        ec.CachedChat(tmp_path / "c.json", "m", offline=True, api_key="sk-x", use_cache=False).complete(msgs, "s", {})
+    with pytest.raises(SystemExit):
+        ec.main(["--no-cache"])  # needs --online
+
+
+def test_summarize_stability_across_runs():
+    def item(i, run, ok, sig):
+        m = {k: True for k in ("status", "type_acc_core", "type_acc_full", "forbidden", "branch_exp", "branch_prod",
+                               "branch_ok", "branch_exact", "risk")}
+        m.update(req_recall=1.0, req_bonus=None, oob_cite=0.0, insufficient=0)
+        return {"id": i, "run": run, "metrics": m, "pass": ok, "signature": sig, "decided_by_rule": 1,
+                "stats": {"usage": {"prompt_tokens": 1, "completion_tokens": 1}, "table_unmatched": 1},
+                "latency_ms": 10, "cost_usd": 0.001}
+    s = ec.summarize([item("a", 0, True, [["x"], []]), item("a", 1, False, [["y"], []]),
+                      item("b", 0, True, [[], []]), item("b", 1, True, [[], []])])
+    assert s["runs"] == 2 and s["items_pass_all_runs"] == 1 and s["branch_consistency"] == 0.5
+    assert s["per_item"]["a"] == {"pass_rate": 0.5, "branch_consistent": False}
+    assert s["table_unmatched"] == 4 and s["decided_by_rule"] == 4

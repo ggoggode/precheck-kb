@@ -6,7 +6,9 @@ PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점
 
 `KB_MODE=real`로 실행하는 것이 기본 사용 경로다. Postgres + pgvector에 적재한 공개 법령·안내서·판례로 `/search`·`/kb/chunks`·related·history·documents를 조회한다(벡터 검색 + 인용 확장, v2.1). 아래 "빠른 시작" 참고.
 
-> **아직 고정 예시 응답인 엔드포인트**: `/classify`(판정), `POST /kb/documents`·`/kb/laws/sync`·`/kb/jobs/{job_id}`(적재 job). 실제 구현 예정이고, Swagger 설명에도 적혀 있다. 적재 job은 메모리에만 있어서 서버를 재시작하면 초기화된다(실패 예시 `job_sample_failed`만 남음). 법령 갱신은 지금은 `python -m ingest`로 한다.
+판정(`/classify`)은 `CLASSIFIER_MODE=llm`일 때 LLM 판정이다(`OPENAI_API_KEY`, `CLASSIFY_MODEL` 필요, `CLASSIFY_VERSION=v2` 판정표가 기본, `v1`은 모델 직접 판정). 지정하지 않으면 고정 예시 응답이다. 다른 파트와의 연동 규칙·예시·체크리스트는 **[INTEGRATION.md](INTEGRATION.md)**, 계약 스냅샷은 `openapi.json`(`make openapi`), 실제 응답 fixture는 `tests/fixtures/shared/`(`make fixtures ONLINE=1`).
+
+> **아직 고정 예시 응답인 엔드포인트**: `POST /kb/documents`·`/kb/laws/sync`·`/kb/jobs/{job_id}`(적재 job), 그리고 `CLASSIFIER_MODE`를 지정하지 않은 `/classify`. 실제 구현 예정이고, Swagger 설명에도 적혀 있다. 적재 job은 메모리에만 있어서 서버를 재시작하면 초기화된다(실패 예시 `job_sample_failed`만 남음). 법령 갱신은 지금은 `python -m ingest`로 한다.
 
 > **오프라인 모드** (`KB_MODE=dummy`): DB·API 키 없이 `kb/data/`의 고정 예시 데이터와 메모리 job으로 API 10개 계약대로 응답한다. 계약 테스트와 프론트엔드 작업용. 이 모드의 원문(text)과 날짜는 가짜이고 모든 `text`가 `[DUMMY]`로 시작한다. 법적 판단에 쓰지 말 것. `KB_MODE`를 지정하지 않으면 이 모드다.
 
@@ -15,7 +17,7 @@ PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점
 | | 설명 |
 |---|---|
 | `POST /search` | 근거 검색. `current`·`pending`만, source_type별 검색 순위(벡터 + 인용 확장 RRF)로 `top_k_per_source`개(법령·시행령은 조당 최대 2개), 전체를 검색 순위 순으로(동점: 법령 > 시행령 > 고시 > 안내서 > 질의응답 > 사례). `score`는 코사인 유사도라 score 순이 아닐 수 있음 |
-| `POST /classify` | 처리 유형·이탈 요인·법적 요구사항·분기 판정 (가능/불가는 3번 소관). 입력에 없는 인용은 제거하고 evidence_strength 재계산. **현재 고정 예시 응답**(인용 검증·재계산은 실제 적용) |
+| `POST /classify` | 처리 유형·이탈 요인·법적 요구사항·분기 판정 (가능/불가는 3번 소관). 입력에 없는 인용과 `is_valid=false` 근거는 제거하고 evidence_strength 재계산. `CLASSIFIER_MODE=llm`이면 LLM 판정(v2 판정표 기본), 아니면 **고정 예시 응답**(인용 검증·재계산은 항상 적용). LLM 실패는 502 |
 | `GET /kb/chunks/{chunk_id}` | 청크 원문 조회 (모든 status, `score=null`) |
 | `GET /kb/chunks/{chunk_id}/related` | **[provisional]** 위임 조문·안내서 절·사례 |
 | `GET /kb/articles/{article_key}/history` | **[provisional]** 조 단위 개정 이력 (항 키는 조로 자름, 최신순) |
@@ -30,7 +32,7 @@ PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점
 - related: (1) 법령 API에서 위임 데이터(3단 비교)를 쓸 수 있고, (2) 사례 인용 추출이 쓸 만한 수준이 되면 확정한다. 우선순위 P2라 빠질 수 있다.
 
 계약은 `schemas/`(Pydantic)가 기준이다. 다른 파트는 `from schemas import Evidence, ClassifyResult, ...`로 가져다 쓴다.
-계약 확인은 실행 중인 서버의 OpenAPI 문서(`/docs`)와 `tests/contract/`를 본다.
+계약 확인은 실행 중인 서버의 OpenAPI 문서(`/docs`)나 커밋된 스냅샷 `openapi.json`, 그리고 `tests/contract/`를 본다. 스키마에 없는 의미(chunk_id 형식, 분기·insufficient 해석, 라벨 규칙)는 [INTEGRATION.md](INTEGRATION.md)가 기준이다.
 
 ## 빠른 시작
 
@@ -54,6 +56,10 @@ make run                        # 6. 서버 http://localhost:8000/docs. 시작�
 `make test-db`는 `_test` DB에 fixture를 적재해 계약 테스트를 실제 저장소로 다시 돌린다.
 
 검색 평가: `make eval-search [LABEL=v2.1]` → `data/eval/qa_gold.jsonl`(QA 목차 99문항 + smoke, 커밋 안 함)로 버전(`baseline`·`v2-default`·`v2.1`)·플래그 조합 비교. 기본은 오프라인: 질의 임베딩 캐시(`data/eval/results/query_embeddings.json`)에 없는 질의가 있으면 API를 부르지 않고 실패하고, `ONLINE=1`을 붙여야 유료 임베딩 호출을 한다. 플래그: `KB_SEARCH_CITATION_EXPANSION`(A, 기본 on — `false`로 끄면 v1 벡터만), `KB_SEARCH_TERM_EXPANSION`(B)·`KB_SEARCH_HYBRID`(C, 기본 off, 개발 의존성·`data/dicts` 필요라 Docker 이미지에서는 못 켬). 평가셋은 QA PDF를 받은 뒤 `.venv/bin/python scripts/build_qa_gold.py`로 만든다(정답은 커밋된 `data/eval/qa_gold_keys.jsonl`, 질문은 PDF에서).
+
+판정 평가: `make eval-classify [ONLINE=1]` → `data/eval/classify_gold.jsonl`(시나리오 7문항)을 LLM 판정으로 채점(`CLASSIFY_MODEL`, `CLASSIFY_VERSION=v1|v2`). 기본은 오프라인(응답 캐시 없으면 실패). 결과·판 선택 규칙은 `docs/human/experiments.md`·`versions.md`.
+
+연동 산출물: `make openapi`(스냅샷 `openapi.json`, 오래되면 `make test`가 실패), `make fixtures ONLINE=1`(`tests/fixtures/shared/`에 실제 KB·LLM 판정 응답, 임베딩 4회 + 판정 4회 유료 호출).
 
 단계별로 돌리기: `.venv/bin/python -m ingest {fetch|parse|chunk|load|all} [--doc CODE] [--sample] [--reembed]`. 다시 청킹·재임베딩은 `make reindex`.
 PDF와 `data/raw`·`data/parsed`·`data/chunks`는 커밋하지 않는다(파이프라인으로 다시 만든다).

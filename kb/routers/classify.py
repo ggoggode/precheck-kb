@@ -12,7 +12,8 @@ router = APIRouter(tags=["classify"])
     "/classify",
     response_model=ClassifyResponse,
     description=api_text.CLASSIFY,
-    responses={400: {"model": ErrorResponse}},
+    responses={400: {"model": ErrorResponse},
+               502: {"model": ErrorResponse, "description": "판정 LLM 호출 실패 또는 사용할 수 없는 출력(HTTP_ERROR)"}},
 )
 def classify(
     req: ClassifyRequest,

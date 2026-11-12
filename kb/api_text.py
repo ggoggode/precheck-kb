@@ -7,8 +7,9 @@ FIXED = "현재 고정 예시 응답이다(실제 {what}은 구현 예정)."
 APP = (
     "PreCheck 1번 파트: 공개 법령·안내서·사례 KB의 근거 검색과 처리 유형 판정 API. "
     "검색·청크·관련 근거·개정 이력·문서 목록은 Postgres + pgvector에 적재한 공개 자료를 조회한다. "
-    "판정(/classify)과 적재 job(/kb/documents 업로드, /kb/laws/sync, /kb/jobs)은 아직 고정 예시 응답이다. "
-    "[provisional] 표시된 history·related는 형식이 바뀔 수 있다."
+    "판정(/classify)은 CLASSIFIER_MODE=llm이면 LLM 판정(CLASSIFY_VERSION=v2 판정표 기본)이고, 그 외에는 고정 예시 응답이다. "
+    "적재 job(/kb/documents 업로드, /kb/laws/sync, /kb/jobs)은 아직 고정 예시 응답이다. "
+    "[provisional] 표시된 history·related는 형식이 바뀔 수 있다. 다른 파트와의 연동 규칙은 저장소의 INTEGRATION.md."
 )
 SEARCH = (
     "근거 검색. status가 current·pending인 근거만 대상으로, filters.source_types로 거른 뒤 "
@@ -21,8 +22,12 @@ SEARCH = (
 CLASSIFY = (
     "처리 유형·이탈 요인·법적 요구사항·분기 판정. 가능/불가는 말하지 않는다. "
     "근거가 없으면 insufficient_evidence. 입력 근거에 없는 인용은 제거하고, 인용이 남지 않은 쟁점은 insufficient로 옮긴다. "
+    "라벨 is_valid=false인 근거는 인용 대상에서 뺀다(전부 false면 근거 없음). "
     "evidence_strength는 남은 인용 근거로 규칙에 따라 계산한다. "
-    + FIXED.format(what="판정") + " 인용 검증과 evidence_strength 재계산은 지금도 실제로 적용된다."
+    "CLASSIFIER_MODE=llm이면 LLM이 근거를 읽고 판정한다(CLASSIFY_VERSION=v2: 유형·분기는 판정표가 슬롯 값으로 결정, decided_by=rule; "
+    "v1: 모델이 직접, decided_by=llm). LLM 호출 실패·응답 불량은 502(HTTP_ERROR). "
+    "그 외 모드에서는 " + FIXED.format(what="판정") + " 인용 검증과 evidence_strength 재계산은 어느 모드에서나 적용된다. "
+    "type=null + branches는 조건부(슬롯 값에 따라 유형이 갈림), insufficient_evidence는 근거 부족이지 판단 불가가 아니다."
 )
 GET_CHUNK = "청크 원문 조회. 모든 status를 반환한다. 검색 맥락이 없으므로 score=null. 없는 chunk_id는 404."
 RELATED = f"{PROVISIONAL} 위임 조문·안내서 절·사례. 관련 근거가 없으면 빈 목록, 없는 청크는 404."

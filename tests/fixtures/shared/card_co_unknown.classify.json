@@ -1,0 +1,152 @@
+{
+  "scenario": "card_co_unknown",
+  "gold_id": "SCN:counterparty_unknown",
+  "endpoint": "POST /classify",
+  "request": {
+    "query": "제휴 카드사와 공동 경품 이벤트를 열어 응모자 정보를 받고, 응모자에게 이벤트 홍보 문자를 보내려 한다. 응모자 정보를 카드사에 넘겨도 되나?",
+    "slots": {
+      "issue_type": [
+        "제공/위탁",
+        "마케팅"
+      ],
+      "data_origin": null,
+      "counterparty": "domestic_vendor",
+      "counterparty_use": "unknown",
+      "purpose": "event",
+      "data_items": null,
+      "storage": null,
+      "law_area": [
+        "pipa",
+        "network"
+      ]
+    },
+    "evidences_with_labels": [
+      {
+        "chunk_id": "PIPA:15@v2026-09-11"
+      },
+      {
+        "chunk_id": "PIPA:17@v2026-09-11"
+      },
+      {
+        "chunk_id": "PIPA:22:1@v2026-09-11"
+      },
+      {
+        "chunk_id": "PIPA:26:1@v2026-09-11"
+      },
+      {
+        "chunk_id": "NETWORK_ACT:50@v2026-10-02"
+      },
+      {
+        "chunk_id": "GUIDE_UNIFIED:2-3:p06@v2025-07"
+      },
+      {
+        "chunk_id": "GUIDE_UNIFIED:6:j01a@v2025-07"
+      },
+      {
+        "chunk_id": "SPAM_GUIDE:2:p04@v2025-12"
+      },
+      {
+        "chunk_id": "PREC:2016do13263:s2"
+      }
+    ],
+    "request_id": "fixture-card_co_unknown"
+  },
+  "response": {
+    "status": "ok",
+    "issues": [
+      {
+        "type": "collect_use",
+        "reason": "이벤트 진행을 위해 응모자 정보를 수집하고 이용하는 활동이다.",
+        "decided_by": "llm",
+        "cited_chunk_ids": [
+          "PIPA:15@v2026-09-11"
+        ],
+        "evidence_strength": "moderate",
+        "branches": []
+      },
+      {
+        "type": null,
+        "reason": "개인정보를 제3자에게 제공하는지, 처리 업무 위탁인지 여부는 받는 자의 이용 목적과 관리 감독 관계에 따라 달라진다.",
+        "decided_by": "rule",
+        "cited_chunk_ids": [
+          "PIPA:17@v2026-09-11",
+          "GUIDE_UNIFIED:2-3:p06@v2025-07",
+          "GUIDE_UNIFIED:6:j01a@v2025-07",
+          "PREC:2016do13263:s2"
+        ],
+        "evidence_strength": "strong",
+        "branches": [
+          {
+            "if": {
+              "counterparty_use": "own_use"
+            },
+            "type": "provide"
+          },
+          {
+            "if": {
+              "counterparty_use": "delegated_only"
+            },
+            "type": "entrust"
+          }
+        ]
+      },
+      {
+        "type": "ad_message",
+        "reason": "홍보 문자는 영리목적 광고성 정보 전송에 해당한다.",
+        "decided_by": "llm",
+        "cited_chunk_ids": [
+          "NETWORK_ACT:50@v2026-10-02",
+          "SPAM_GUIDE:2:p04@v2025-12"
+        ],
+        "evidence_strength": "strong",
+        "branches": []
+      }
+    ],
+    "risk_factors": [],
+    "legal_requirements": [
+      {
+        "party": "provider",
+        "code": "PIPA:15",
+        "text": "개인정보 수집 및 이용 시 정보주체의 동의를 받아야 하며, 동의 시 수집 목적, 항목, 보유 기간 등을 알려야 한다.",
+        "cited_chunk_ids": [
+          "PIPA:15@v2026-09-11"
+        ]
+      },
+      {
+        "party": "provider",
+        "code": "PIPA:17",
+        "text": "개인정보를 제3자에게 제공할 때 정보주체의 동의를 받거나 법령상 예외에 해당해야 하며, 동의 시 제공받는 자, 이용 목적, 항목, 보유 기간 등을 알려야 한다.",
+        "cited_chunk_ids": [
+          "PIPA:17@v2026-09-11"
+        ]
+      },
+      {
+        "party": "provider",
+        "code": "PIPA:22:1",
+        "text": "개인정보 처리에 관한 동의는 각 동의 사항을 구분하여 명확하게 알리고 받아야 한다.",
+        "cited_chunk_ids": [
+          "PIPA:22:1@v2026-09-11"
+        ]
+      },
+      {
+        "party": "all",
+        "code": "NETWORK_ACT:50",
+        "text": "영리목적 광고성 정보 전송 시 수신자의 명시적인 사전 동의를 받아야 한다.",
+        "cited_chunk_ids": [
+          "NETWORK_ACT:50@v2026-10-02",
+          "SPAM_GUIDE:2:p04@v2025-12"
+        ]
+      }
+    ],
+    "insufficient": [],
+    "request_id": "fixture-card_co_unknown"
+  },
+  "generated": {
+    "date": "2026-11-12",
+    "kb_mode": "real",
+    "search_version": "v2.1",
+    "classify_version": "classify-v2.2",
+    "classify_model": "gpt-4.1-mini",
+    "embed_model": "text-embedding-3-small"
+  }
+}

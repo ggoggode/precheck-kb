@@ -34,7 +34,7 @@ def classify(req: ClassifyRequest, classifier: Classifier, repo: EvidenceReposit
     if not req.evidences_with_labels:
         result = domain.no_evidence_result(classifier.no_evidence_topic(req))
         return ClassifyResponse(**result.model_dump(), request_id=rid)
-    input_ids = {e.chunk_id for e in req.evidences_with_labels}
+    input_ids = domain.citable_ids(req.evidences_with_labels)  # is_valid=false는 인용 불가
     with stage("classify"):
         raw = classifier.classify(req)
     with stage("verify_citations"):

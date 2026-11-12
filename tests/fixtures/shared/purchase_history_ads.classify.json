@@ -1,0 +1,144 @@
+{
+  "scenario": "purchase_history_ads",
+  "gold_id": "SCN:purchase_history_ads",
+  "endpoint": "POST /classify",
+  "request": {
+    "query": "구매 이력을 분석해 고객에게 맞춤형 광고 문자를 보내려 한다. 구매 이력은 주문 처리 목적으로 수집했다.",
+    "slots": {
+      "issue_type": [
+        "마케팅"
+      ],
+      "data_origin": null,
+      "counterparty": null,
+      "counterparty_use": null,
+      "purpose": "marketing",
+      "data_items": null,
+      "storage": null,
+      "law_area": [
+        "pipa",
+        "network"
+      ]
+    },
+    "evidences_with_labels": [
+      {
+        "chunk_id": "PIPA:15@v2026-09-11"
+      },
+      {
+        "chunk_id": "PIPA:18:2@v2026-09-11"
+      },
+      {
+        "chunk_id": "PIPA_DECREE:14-2@v2026-11-10"
+      },
+      {
+        "chunk_id": "NETWORK_ACT:50@v2026-10-02"
+      },
+      {
+        "chunk_id": "GUIDE_UNIFIED:2-4:p03@v2025-07"
+      }
+    ],
+    "request_id": "fixture-purchase_history_ads"
+  },
+  "response": {
+    "status": "ok",
+    "issues": [
+      {
+        "type": "collect_use",
+        "reason": "구매 이력은 주문 처리라는 목적을 위해 개인정보를 수집하고 이용하는 활동이다.",
+        "decided_by": "llm",
+        "cited_chunk_ids": [
+          "PIPA:15@v2026-09-11"
+        ],
+        "evidence_strength": "moderate",
+        "branches": []
+      },
+      {
+        "type": null,
+        "reason": "구매 이력을 광고 목적으로 다시 이용하는 것은 당초 수집 목적과 관련성이 있는지에 따라 추가적 이용으로 판단되며, 광고 문자는 영리목적 광고성 정보 전송에 해당한다.",
+        "decided_by": "rule",
+        "cited_chunk_ids": [
+          "PIPA:15@v2026-09-11",
+          "PIPA:18:2@v2026-09-11",
+          "PIPA_DECREE:14-2@v2026-11-10",
+          "GUIDE_UNIFIED:2-4:p03@v2025-07",
+          "NETWORK_ACT:50@v2026-10-02"
+        ],
+        "evidence_strength": "strong",
+        "branches": [
+          {
+            "if": {
+              "purpose_relation": "covered"
+            },
+            "type": "collect_use"
+          },
+          {
+            "if": {
+              "purpose_relation": "related"
+            },
+            "type": "collect_use"
+          },
+          {
+            "if": {
+              "purpose_relation": "unrelated"
+            },
+            "type": "extra_purpose"
+          }
+        ]
+      },
+      {
+        "type": "ad_message",
+        "reason": "질의·슬롯에 광고·홍보 메시지 전송이 있어 규칙이 추가한 쟁점이다. 영리목적 광고성 정보 전송에 해당한다.",
+        "decided_by": "rule",
+        "cited_chunk_ids": [
+          "NETWORK_ACT:50@v2026-10-02"
+        ],
+        "evidence_strength": "moderate",
+        "branches": []
+      }
+    ],
+    "risk_factors": [],
+    "legal_requirements": [
+      {
+        "party": "provider",
+        "code": "PIPA:15",
+        "text": "개인정보를 수집할 때에는 정보주체에게 수집 목적 등을 알려야 하며, 당초 목적 범위 내에서 이용해야 한다.",
+        "cited_chunk_ids": [
+          "PIPA:15@v2026-09-11"
+        ]
+      },
+      {
+        "party": "provider",
+        "code": "PIPA:18:2",
+        "text": "개인정보를 목적 외 이용 시에는 정보주체의 별도 동의를 받아야 한다.",
+        "cited_chunk_ids": [
+          "PIPA:18:2@v2026-09-11"
+        ]
+      },
+      {
+        "party": "provider",
+        "code": "PIPA_DECREE:14-2",
+        "text": "개인정보의 추가적 이용 시 당초 수집 목적과 관련성을 고려해야 한다.",
+        "cited_chunk_ids": [
+          "PIPA_DECREE:14-2@v2026-11-10"
+        ]
+      },
+      {
+        "party": "all",
+        "code": "NETWORK_ACT:50",
+        "text": "영리목적 광고성 정보 전송 시 수신자의 명시적 사전 동의를 받아야 한다.",
+        "cited_chunk_ids": [
+          "NETWORK_ACT:50@v2026-10-02"
+        ]
+      }
+    ],
+    "insufficient": [],
+    "request_id": "fixture-purchase_history_ads"
+  },
+  "generated": {
+    "date": "2026-11-12",
+    "kb_mode": "real",
+    "search_version": "v2.1",
+    "classify_version": "classify-v2.2",
+    "classify_model": "gpt-4.1-mini",
+    "embed_model": "text-embedding-3-small"
+  }
+}

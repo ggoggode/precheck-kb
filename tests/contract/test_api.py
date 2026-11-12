@@ -225,6 +225,21 @@ def test_classify_known_slot_leaves_no_branch(value):
     check_classify_invariants(classify(ids, slots), ids, slots)
 
 
+def test_classify_is_valid_false_is_never_cited():
+    """INTEGRATION.md 연동 규칙: 2번 라벨 is_valid=false인 근거는 인용 대상이 아니다. 전부 false면 근거 없음과 같다."""
+    evs = searched_evidences()
+    ids = [e["chunk_id"] for e in evs]
+    body = {"query": QUERY, "slots": {},
+            "evidences_with_labels": [{"chunk_id": i, "is_valid": False} for i in ids]}
+    res = ClassifyResponse.model_validate(client.post("/classify", json=body).json())
+    assert res.status == "insufficient_evidence" and res.issues == [] and res.insufficient
+    half = len(ids) // 2 or 1
+    body["evidences_with_labels"] = [{"chunk_id": i, "is_valid": k >= half} for k, i in enumerate(ids)]
+    out = client.post("/classify", json=body).json()
+    check_classify_invariants(out, ids[half:], {})
+    assert not set(all_cited(out)) & set(ids[:half])
+
+
 def test_classify_labeled_evidence_requires_only_chunk_id():
     ids = [e["chunk_id"] for e in searched_evidences()][:1]
     ok = client.post("/classify", json={"query": QUERY, "slots": {}, "evidences_with_labels": [{"chunk_id": ids[0], "binding": "law"}]})

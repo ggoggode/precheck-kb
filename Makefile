@@ -6,10 +6,10 @@ PY := .venv/bin/python
 # prefix for a recipe line: export every .env assignment into that line's shell (no-op without .env)
 LOAD_ENV := set -a; [ ! -f .env ] || . ./.env; set +a;
 # variables the tests must never inherit (test-db passes its own TEST_DATABASE_URL)
-TEST_UNSET := env -u KB_MODE -u DATABASE_URL -u TEST_DATABASE_URL -u CLASSIFIER_MODE \
+TEST_UNSET := env -u KB_MODE -u DATABASE_URL -u TEST_DATABASE_URL -u CLASSIFIER_MODE -u CLASSIFY_VERSION -u CLASSIFY_MODEL \
 	-u KB_SEARCH_CITATION_EXPANSION -u KB_SEARCH_TERM_EXPANSION -u KB_SEARCH_HYBRID -u KB_SEARCH_TERMS_PATH
 
-.PHONY: run eval-search db-up migrate test test-db ingest-sample ingest-all reindex docker-run
+.PHONY: run eval-search eval-classify openapi fixtures db-up migrate test test-db ingest-sample ingest-all reindex docker-run
 
 run:  ## API server on :8000 (KB_MODE etc. from .env)
 	$(LOAD_ENV) .venv/bin/uvicorn kb.main:app --port 8000
@@ -20,6 +20,15 @@ ONLINE ?=  # non-empty → eval targets may make paid API calls on a cache miss
 
 eval-search:  ## search ablations on data/eval/qa_gold.jsonl (real DB; offline: cache miss fails); `make eval-search LABEL=A+B [ONLINE=1]`
 	$(LOAD_ENV) $(PY) scripts/eval_search.py $(LABEL) $(if $(ONLINE),--online,--offline)
+
+eval-classify:  ## classify eval on data/eval/classify_gold.jsonl (real DB, CLASSIFY_MODEL; offline: cache miss fails) [ONLINE=1]
+	$(LOAD_ENV) $(PY) scripts/eval_classify.py $(if $(ONLINE),--online,--offline)
+
+openapi:  ## write the tracked OpenAPI snapshot openapi.json (tests fail when it is stale)
+	$(TEST_UNSET) $(PY) scripts/export_openapi.py
+
+fixtures:  ## regenerate tests/fixtures/shared/ from the real KB + LLM classifier (paid: ~4 embedding + 4 chat calls) [ONLINE=1]
+	$(LOAD_ENV) $(PY) scripts/make_fixtures.py $(if $(ONLINE),--online,)
 
 db-up:  ## start Postgres+pgvector and wait until healthy
 	$(LOAD_ENV) docker compose up -d --wait db

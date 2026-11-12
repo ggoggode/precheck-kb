@@ -1,0 +1,143 @@
+{
+  "scenario": "saas_chatbot_overseas",
+  "gold_id": "SCN:saas_chatbot_overseas",
+  "endpoint": "POST /classify",
+  "request": {
+    "query": "해외 클라우드 챗봇 SaaS를 도입해 고객 상담 내용을 처리하려 한다. 업체 서버는 국외에 있고, 업체가 다른 업체에 처리를 다시 맡긴다. 업체가 상담 데이터를 자기 AI 모델 학습에 쓸 수도 있다.",
+    "slots": {
+      "issue_type": [
+        "국외·AI"
+      ],
+      "data_origin": null,
+      "counterparty": "foreign_vendor",
+      "counterparty_use": null,
+      "purpose": null,
+      "data_items": null,
+      "storage": "unknown",
+      "law_area": [
+        "pipa"
+      ]
+    },
+    "evidences_with_labels": [
+      {
+        "chunk_id": "PIPA:26:1@v2026-09-11"
+      },
+      {
+        "chunk_id": "PIPA:26:5@v2026-09-11"
+      },
+      {
+        "chunk_id": "PIPA:26:6@v2026-09-11"
+      },
+      {
+        "chunk_id": "PIPA:28-8:1@v2026-09-11"
+      },
+      {
+        "chunk_id": "PIPA:17@v2026-09-11"
+      },
+      {
+        "chunk_id": "GUIDE_UNIFIED:6:n03@v2025-07"
+      }
+    ],
+    "request_id": "fixture-saas_chatbot_overseas"
+  },
+  "response": {
+    "status": "ok",
+    "issues": [
+      {
+        "type": "cross_border",
+        "reason": "개인정보를 국외 서버에 저장하고 처리하는 것은 개인정보의 국외 이전에 해당한다.",
+        "decided_by": "rule",
+        "cited_chunk_ids": [
+          "PIPA:28-8:1@v2026-09-11",
+          "GUIDE_UNIFIED:6:n03@v2025-07"
+        ],
+        "evidence_strength": "strong",
+        "branches": []
+      },
+      {
+        "type": "re_entrust",
+        "reason": "수탁자가 개인정보 처리 업무를 제3자에게 다시 위탁하는 경우 위탁자의 동의를 받아야 한다.",
+        "decided_by": "llm",
+        "cited_chunk_ids": [
+          "PIPA:26:6@v2026-09-11",
+          "GUIDE_UNIFIED:6:n03@v2025-07"
+        ],
+        "evidence_strength": "strong",
+        "branches": []
+      },
+      {
+        "type": null,
+        "reason": "업체가 받은 데이터를 AI 학습 등 자기 목적에 쓰는지 여부가 처리 유형 판단에 영향을 준다.",
+        "decided_by": "rule",
+        "cited_chunk_ids": [
+          "GUIDE_UNIFIED:6:n03@v2025-07"
+        ],
+        "evidence_strength": "weak",
+        "branches": [
+          {
+            "if": {
+              "storage": "ai_training"
+            },
+            "type": "provide"
+          },
+          {
+            "if": {
+              "storage": "domestic_no_train"
+            },
+            "type": "entrust"
+          }
+        ]
+      }
+    ],
+    "risk_factors": [],
+    "legal_requirements": [
+      {
+        "party": "entruster",
+        "code": "PIPA:26:1",
+        "text": "개인정보처리자가 제3자에게 개인정보의 처리 업무를 위탁하는 경우에는 위탁업무 수행 목적 외 개인정보의 처리 금지, 기술적·관리적 보호조치 등 대통령령으로 정한 사항을 포함한 문서로 해야 한다.",
+        "cited_chunk_ids": [
+          "PIPA:26:1@v2026-09-11"
+        ]
+      },
+      {
+        "party": "entrustee",
+        "code": "PIPA:26:5",
+        "text": "수탁자는 위탁받은 업무 범위를 초과하여 개인정보를 이용하거나 제3자에게 제공해서는 안 된다.",
+        "cited_chunk_ids": [
+          "PIPA:26:5@v2026-09-11"
+        ]
+      },
+      {
+        "party": "entrustee",
+        "code": "PIPA:26:6",
+        "text": "수탁자가 개인정보 처리 업무를 다시 위탁하려면 위탁자의 동의를 받아야 한다.",
+        "cited_chunk_ids": [
+          "PIPA:26:6@v2026-09-11"
+        ]
+      },
+      {
+        "party": "provider",
+        "code": "PIPA:28-8:1",
+        "text": "개인정보처리자는 개인정보를 국외로 제공·처리위탁·보관할 때 정보주체 동의 등 법률에서 정한 요건을 충족해야 한다.",
+        "cited_chunk_ids": [
+          "PIPA:28-8:1@v2026-09-11"
+        ]
+      }
+    ],
+    "insufficient": [
+      {
+        "topic": "상담 데이터의 구체적인 개인정보 항목과 이용 목적이 명확하지 않아 처리 유형 확정에 필요한 정보가 부족하다.",
+        "reason": "no_evidence"
+      }
+    ],
+    "request_id": "fixture-saas_chatbot_overseas"
+  },
+  "generated": {
+    "date": "2026-11-12",
+    "kb_mode": "real",
+    "search_version": "v2.1",
+    "classify_version": "classify-v2.2",
+    "classify_model": "gpt-4.1-mini",
+    "embed_model": "text-embedding-3-small"
+  }
+}

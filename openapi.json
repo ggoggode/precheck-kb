@@ -1,0 +1,1483 @@
+{
+  "components": {
+    "schemas": {
+      "Body_upload_document_kb_documents_post": {
+        "properties": {
+          "exclude_ids": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "쉼표로 구분한 문자열",
+            "title": "Exclude Ids"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          },
+          "law_area": {
+            "$ref": "#/components/schemas/LawArea"
+          },
+          "published_date": {
+            "format": "date",
+            "title": "Published Date",
+            "type": "string"
+          },
+          "source_type": {
+            "description": "guide|qa|decision|dispute|precedent. law·decree·notice는 400",
+            "enum": [
+              "guide",
+              "qa",
+              "decision",
+              "dispute",
+              "precedent"
+            ],
+            "title": "Source Type",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "title",
+          "source_type",
+          "law_area",
+          "published_date"
+        ],
+        "title": "Body_upload_document_kb_documents_post",
+        "type": "object"
+      },
+      "Branch": {
+        "additionalProperties": false,
+        "description": "슬롯 값에 따른 분기. JSON 키는 \"if\" (파이썬 예약어라 if_ + alias).",
+        "properties": {
+          "if": {
+            "additionalProperties": true,
+            "title": "If",
+            "type": "object"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ProcessingType"
+          }
+        },
+        "required": [
+          "if",
+          "type"
+        ],
+        "title": "Branch",
+        "type": "object"
+      },
+      "ClassifyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "evidences_with_labels": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceRef"
+            },
+            "title": "Evidences With Labels",
+            "type": "array"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "slots": {
+            "additionalProperties": true,
+            "title": "Slots",
+            "type": "object"
+          }
+        },
+        "required": [
+          "query",
+          "slots",
+          "evidences_with_labels"
+        ],
+        "title": "ClassifyRequest",
+        "type": "object"
+      },
+      "ClassifyResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "insufficient": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Insufficient"
+            },
+            "title": "Insufficient",
+            "type": "array"
+          },
+          "issues": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "legal_requirements": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LegalRequirement"
+            },
+            "title": "Legal Requirements",
+            "type": "array"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "risk_factors": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RiskFactor"
+            },
+            "title": "Risk Factors",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ClassifyStatus"
+          }
+        },
+        "required": [
+          "status",
+          "request_id"
+        ],
+        "title": "ClassifyResponse",
+        "type": "object"
+      },
+      "ClassifyStatus": {
+        "enum": [
+          "ok",
+          "insufficient_evidence"
+        ],
+        "title": "ClassifyStatus",
+        "type": "string"
+      },
+      "DecidedBy": {
+        "enum": [
+          "rule",
+          "llm"
+        ],
+        "title": "DecidedBy",
+        "type": "string"
+      },
+      "DocumentAccepted": {
+        "properties": {
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "job_id",
+          "request_id"
+        ],
+        "title": "DocumentAccepted",
+        "type": "object"
+      },
+      "DocumentInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "law_area": {
+            "$ref": "#/components/schemas/LawArea"
+          },
+          "published_date": {
+            "format": "date",
+            "title": "Published Date",
+            "type": "string"
+          },
+          "source_type": {
+            "$ref": "#/components/schemas/SourceType"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "title",
+          "source_type",
+          "law_area",
+          "version",
+          "published_date",
+          "status"
+        ],
+        "title": "DocumentInfo",
+        "type": "object"
+      },
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "title": "ErrorBody",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      },
+      "Evidence": {
+        "additionalProperties": false,
+        "description": "검색·조회 결과의 근거 청크.\n\nchunk_id: {base}[:{part}][@v{version}]. 예: \"PIPA:17:1@v2023-09-15\", \"GUIDE_UNIFIED:3-2:p01@v2025-07\",\n  \"QA:015@v2024-12\", \"PREC:2016do13263:s2\" (사례는 버전 없음; part = h판시사항·s판결요지·r이유 순번)\narticle_key: {법령코드}:{조}[:{항}], 가지 조문은 \"PIPA:28-8\"\ncited_articles: 조 단위 article_key 목록 (개정 비교는 조 단위)",
+        "properties": {
+          "amended_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amended Date"
+          },
+          "article": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Article"
+          },
+          "article_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Article Key"
+          },
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "cited_articles": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Cited Articles",
+            "type": "array"
+          },
+          "decision_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Date"
+          },
+          "effective_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Date"
+          },
+          "law_area": {
+            "$ref": "#/components/schemas/LawArea"
+          },
+          "obligated_parties": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Party"
+            },
+            "title": "Obligated Parties",
+            "type": "array"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Outcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "processing_types": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ProcessingType"
+            },
+            "title": "Processing Types",
+            "type": "array"
+          },
+          "published_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Date"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "section_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Path"
+          },
+          "source_title": {
+            "title": "Source Title",
+            "type": "string"
+          },
+          "source_type": {
+            "$ref": "#/components/schemas/SourceType"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status",
+            "description": "근거 버전의 상태. 값의 의미는 Status 스키마(schemas.enums.Status)를 따른다."
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "text",
+          "source_type",
+          "source_title",
+          "law_area",
+          "status"
+        ],
+        "title": "Evidence",
+        "type": "object"
+      },
+      "EvidenceRef": {
+        "additionalProperties": true,
+        "description": "evidences_with_labels 원소의 최소 입력 형태.\n\nLabeledEvidence 정의가 아니다(2번 파트 소유). chunk_id만 필수, 나머지 필드는 통과시킨다.",
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chunk_id"
+        ],
+        "title": "EvidenceRef",
+        "type": "object"
+      },
+      "EvidenceStrength": {
+        "enum": [
+          "strong",
+          "moderate",
+          "weak"
+        ],
+        "title": "EvidenceStrength",
+        "type": "string"
+      },
+      "HistoryEntry": {
+        "additionalProperties": false,
+        "description": "[provisional]",
+        "properties": {
+          "amended_date": {
+            "format": "date",
+            "title": "Amended Date",
+            "type": "string"
+          },
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "effective_date": {
+            "format": "date",
+            "title": "Effective Date",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "effective_date",
+          "amended_date",
+          "status",
+          "chunk_id"
+        ],
+        "title": "HistoryEntry",
+        "type": "object"
+      },
+      "Insufficient": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/InsufficientReason"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "reason"
+        ],
+        "title": "Insufficient",
+        "type": "object"
+      },
+      "InsufficientReason": {
+        "enum": [
+          "no_evidence",
+          "citation_not_in_evidence"
+        ],
+        "title": "InsufficientReason",
+        "type": "string"
+      },
+      "Issue": {
+        "additionalProperties": false,
+        "properties": {
+          "branches": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Branch"
+            },
+            "title": "Branches",
+            "type": "array"
+          },
+          "cited_chunk_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Cited Chunk Ids",
+            "type": "array"
+          },
+          "decided_by": {
+            "$ref": "#/components/schemas/DecidedBy"
+          },
+          "evidence_strength": {
+            "$ref": "#/components/schemas/EvidenceStrength"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProcessingType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "reason",
+          "decided_by",
+          "evidence_strength"
+        ],
+        "title": "Issue",
+        "type": "object"
+      },
+      "Job": {
+        "additionalProperties": false,
+        "description": "stage는 status가 running·failed일 때만 값이 있다. changed_articles는 law_sync 전용.",
+        "properties": {
+          "changed_articles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed Articles"
+          },
+          "chunk_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chunk Count"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/JobKind"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobStage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          }
+        },
+        "required": [
+          "job_id",
+          "kind",
+          "status"
+        ],
+        "title": "Job",
+        "type": "object"
+      },
+      "JobAccepted": {
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "request_id"
+        ],
+        "title": "JobAccepted",
+        "type": "object"
+      },
+      "JobKind": {
+        "enum": [
+          "law_sync",
+          "document"
+        ],
+        "title": "JobKind",
+        "type": "string"
+      },
+      "JobStage": {
+        "enum": [
+          "parse",
+          "chunk",
+          "embed"
+        ],
+        "title": "JobStage",
+        "type": "string"
+      },
+      "JobStatus": {
+        "enum": [
+          "queued",
+          "running",
+          "done",
+          "failed"
+        ],
+        "title": "JobStatus",
+        "type": "string"
+      },
+      "LawArea": {
+        "enum": [
+          "pipa",
+          "network"
+        ],
+        "title": "LawArea",
+        "type": "string"
+      },
+      "LawSyncRequest": {
+        "additionalProperties": false,
+        "description": "body는 생략 가능하다. 생략하면 등록된 법령 전체가 대상이다.",
+        "properties": {
+          "law_codes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Law Codes"
+          }
+        },
+        "title": "LawSyncRequest",
+        "type": "object"
+      },
+      "LegalRequirement": {
+        "additionalProperties": false,
+        "properties": {
+          "cited_chunk_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Cited Chunk Ids",
+            "type": "array"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "party": {
+            "$ref": "#/components/schemas/Party"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "party",
+          "text"
+        ],
+        "title": "LegalRequirement",
+        "type": "object"
+      },
+      "Outcome": {
+        "enum": [
+          "permitted",
+          "not_permitted",
+          "violation",
+          "case_by_case"
+        ],
+        "title": "Outcome",
+        "type": "string"
+      },
+      "Party": {
+        "description": "의무 주체.\n\n- provider: 개인정보를 보유·처리하는 쪽(우리 회사 쪽). 법 문구 \"개인정보처리자\"\n- recipient: 개인정보를 제공받은 자 · entruster/entrustee: 위탁자/수탁자\n- all: \"누구든지\"처럼 주체를 한정하지 않는 의무",
+        "enum": [
+          "provider",
+          "recipient",
+          "entruster",
+          "entrustee",
+          "all"
+        ],
+        "title": "Party",
+        "type": "string"
+      },
+      "ProcessingType": {
+        "enum": [
+          "collect_use",
+          "extra_purpose",
+          "provide",
+          "entrust",
+          "re_entrust",
+          "cross_border",
+          "ad_message"
+        ],
+        "title": "ProcessingType",
+        "type": "string"
+      },
+      "Related": {
+        "additionalProperties": false,
+        "description": "[provisional]",
+        "properties": {
+          "cases": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RelatedCase"
+            },
+            "title": "Cases",
+            "type": "array"
+          },
+          "delegated": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Delegated",
+            "type": "array"
+          },
+          "guide_sections": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Guide Sections",
+            "type": "array"
+          }
+        },
+        "title": "Related",
+        "type": "object"
+      },
+      "RelatedCase": {
+        "additionalProperties": false,
+        "description": "[provisional]",
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "decision_date": {
+            "format": "date",
+            "title": "Decision Date",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "source_type": {
+            "$ref": "#/components/schemas/SourceType"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "source_type",
+          "outcome",
+          "decision_date"
+        ],
+        "title": "RelatedCase",
+        "type": "object"
+      },
+      "RiskFactor": {
+        "enum": [
+          "sensitive_data",
+          "recipient_own_purpose",
+          "no_ad_consent",
+          "bundled_consent",
+          "minor",
+          "regulated_sector"
+        ],
+        "title": "RiskFactor",
+        "type": "string"
+      },
+      "SearchFilters": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "source_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SourceType"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Types"
+          }
+        },
+        "title": "SearchFilters",
+        "type": "object"
+      },
+      "SearchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "filters": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchFilters"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "slots": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slots"
+          },
+          "top_k_per_source": {
+            "default": 3,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Top K Per Source",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "SearchRequest",
+        "type": "object"
+      },
+      "SearchResponse": {
+        "properties": {
+          "evidences": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Evidences",
+            "type": "array"
+          },
+          "query_tags": {
+            "items": {
+              "$ref": "#/components/schemas/ProcessingType"
+            },
+            "title": "Query Tags",
+            "type": "array"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query_tags",
+          "evidences",
+          "request_id"
+        ],
+        "title": "SearchResponse",
+        "type": "object"
+      },
+      "SourceType": {
+        "description": "KB는 공개 법령·안내서·사례만 담는다. 사내 문서는 3번 파트 DB 소관이라 없다.",
+        "enum": [
+          "law",
+          "decree",
+          "notice",
+          "guide",
+          "qa",
+          "decision",
+          "dispute",
+          "precedent"
+        ],
+        "title": "SourceType",
+        "type": "string"
+      },
+      "Status": {
+        "description": "근거 버전의 상태. 1번이 as_of 기준으로 계산한다.\n\n- current: as_of 시점에 유효한 최신 버전\n- pending: 공포됐지만 아직 시행 전인 버전\n- superseded: 더 새로운 버전으로 대체됨 (개정 전 조문 버전, 이전 판 안내서 모두 포함)\n- repealed: 조문이 삭제됐거나 법령이 폐지됨 (대체 버전 없음)\n\n/search는 current·pending만 반환한다. superseded·repealed는 /kb/chunks/{id}와 history로만 접근한다.",
+        "enum": [
+          "current",
+          "repealed",
+          "pending",
+          "superseded"
+        ],
+        "title": "Status",
+        "type": "string"
+      }
+    }
+  },
+  "info": {
+    "description": "PreCheck 1번 파트: 공개 법령·안내서·사례 KB의 근거 검색과 처리 유형 판정 API. 검색·청크·관련 근거·개정 이력·문서 목록은 Postgres + pgvector에 적재한 공개 자료를 조회한다. 판정(/classify)은 CLASSIFIER_MODE=llm이면 LLM 판정(CLASSIFY_VERSION=v2 판정표 기본)이고, 그 외에는 고정 예시 응답이다. 적재 job(/kb/documents 업로드, /kb/laws/sync, /kb/jobs)은 아직 고정 예시 응답이다. [provisional] 표시된 history·related는 형식이 바뀔 수 있다. 다른 파트와의 연동 규칙은 저장소의 INTEGRATION.md.",
+    "title": "precheck-kb",
+    "version": "0.2.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/classify": {
+      "post": {
+        "description": "처리 유형·이탈 요인·법적 요구사항·분기 판정. 가능/불가는 말하지 않는다. 근거가 없으면 insufficient_evidence. 입력 근거에 없는 인용은 제거하고, 인용이 남지 않은 쟁점은 insufficient로 옮긴다. 라벨 is_valid=false인 근거는 인용 대상에서 뺀다(전부 false면 근거 없음). evidence_strength는 남은 인용 근거로 규칙에 따라 계산한다. CLASSIFIER_MODE=llm이면 LLM이 근거를 읽고 판정한다(CLASSIFY_VERSION=v2: 유형·분기는 판정표가 슬롯 값으로 결정, decided_by=rule; v1: 모델이 직접, decided_by=llm). LLM 호출 실패·응답 불량은 502(HTTP_ERROR). 그 외 모드에서는 현재 고정 예시 응답이다(실제 판정은 구현 예정). 인용 검증과 evidence_strength 재계산은 어느 모드에서나 적용된다. type=null + branches는 조건부(슬롯 값에 따라 유형이 갈림), insufficient_evidence는 근거 부족이지 판단 불가가 아니다.",
+        "operationId": "classify_classify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassifyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "판정 LLM 호출 실패 또는 사용할 수 없는 출력(HTTP_ERROR)"
+          }
+        },
+        "summary": "Classify",
+        "tags": [
+          "classify"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Health Health Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/kb/articles/{article_key}/history": {
+      "get": {
+        "description": "[provisional] 법령 API 확인 후 형식이 바뀔 수 있다. 조 단위 개정 이력. 항 키(PIPA:17:1)는 조 키(PIPA:17)로 자른다. 최신순. 없는 키는 404.",
+        "operationId": "get_history_kb_articles__article_key__history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "article_key",
+            "required": true,
+            "schema": {
+              "title": "Article Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HistoryEntry"
+                  },
+                  "title": "Response Get History Kb Articles  Article Key  History Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "[provisional] Get article history",
+        "tags": [
+          "kb"
+        ]
+      }
+    },
+    "/kb/chunks/{chunk_id}": {
+      "get": {
+        "description": "청크 원문 조회. 모든 status를 반환한다. 검색 맥락이 없으므로 score=null. 없는 chunk_id는 404.",
+        "operationId": "get_chunk_kb_chunks__chunk_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chunk_id",
+            "required": true,
+            "schema": {
+              "title": "Chunk Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Evidence"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Get Chunk",
+        "tags": [
+          "kb"
+        ]
+      }
+    },
+    "/kb/chunks/{chunk_id}/related": {
+      "get": {
+        "description": "[provisional] 법령 API 확인 후 형식이 바뀔 수 있다. 위임 조문·안내서 절·사례. 관련 근거가 없으면 빈 목록, 없는 청크는 404.",
+        "operationId": "get_related_kb_chunks__chunk_id__related_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chunk_id",
+            "required": true,
+            "schema": {
+              "title": "Chunk Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Related"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "[provisional] Get related chunks",
+        "tags": [
+          "kb"
+        ]
+      }
+    },
+    "/kb/documents": {
+      "get": {
+        "description": "문서(안내서·질의응답·사례) 목록과 버전. source_type이 있으면 그 값으로 거른다.",
+        "operationId": "list_documents_kb_documents_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SourceType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Type"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentInfo"
+                  },
+                  "title": "Response List Documents Kb Documents Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          }
+        },
+        "summary": "List Documents",
+        "tags": [
+          "kb"
+        ]
+      },
+      "post": {
+        "description": "문서 업로드. 비동기 적재 job을 만들고 202로 document_id·job_id를 돌려준다. 진행 상태는 GET /kb/jobs/{job_id}. 현재 고정 예시 응답이다(실제 파싱·적재은 구현 예정). 파일은 KB에 들어가지 않는다.",
+        "operationId": "upload_document_kb_documents_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_document_kb_documents_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          }
+        },
+        "summary": "Upload Document",
+        "tags": [
+          "kb"
+        ]
+      }
+    },
+    "/kb/jobs/{job_id}": {
+      "get": {
+        "description": "적재 job 상태. stage는 status가 running·failed일 때만, changed_articles는 law_sync에서만 값이 있다. 없는 job_id는 404. 현재 고정 예시 응답이다(실제 적재 진행 상태은 구현 예정). job은 메모리에만 있어 서버를 재시작하면 사라진다(실패 예시 job_sample_failed만 남음).",
+        "operationId": "get_job_kb_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Get Job",
+        "tags": [
+          "kb"
+        ]
+      }
+    },
+    "/kb/laws/sync": {
+      "post": {
+        "description": "법령 동기화. 비동기 적재 job을 만들고 202로 job_id를 돌려준다. body를 생략하면 등록된 법령 전체가 대상이다. 현재 고정 예시 응답이다(실제 동기화은 구현 예정). 법령 갱신은 지금은 `python -m ingest`로 한다.",
+        "operationId": "sync_laws_kb_laws_sync_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LawSyncRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          }
+        },
+        "summary": "Sync Laws",
+        "tags": [
+          "kb"
+        ]
+      }
+    },
+    "/search": {
+      "post": {
+        "description": "근거 검색. status가 current·pending인 근거만 대상으로, filters.source_types로 거른 뒤 source_type별 검색 순위(벡터 검색 + 인용 확장의 RRF)로 top_k_per_source개를 고른다. law·decree는 한 조당 최대 2개이고, 넘치는 청크는 건너뛰어 다음 조로 채운다. 고른 근거 전체를 검색 순위 순으로 돌려주며, 동점이면 law > decree > notice > guide > qa > decision·dispute·precedent, 그다음 chunk_id 순이다. score는 질의와의 코사인 유사도라 응답이 score 순이 아닐 수 있다(인용 확장으로 들어온 조문은 score가 낮아도 앞에 올 수 있음). 판정하지 않는다(query_tags는 판정 결과가 아니다).",
+        "operationId": "search_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          }
+        },
+        "summary": "Search",
+        "tags": [
+          "search"
+        ]
+      }
+    }
+  }
+}

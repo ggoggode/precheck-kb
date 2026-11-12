@@ -202,11 +202,15 @@ def experiments_row(res: dict, chunks: int) -> str:
 
 
 def insert_row(text: str, row: str) -> str:
-    """Insert after the last data row of the results table (rows start with "| 20"), not at EOF: sections
-    such as 결론 follow the table. No table row yet → append."""
+    """Insert after the last data row of the FIRST results table (rows start with "| 20"), not at EOF: sections
+    such as 결론 and the classify table follow it. No table row yet → append."""
     lines = text.rstrip("\n").split("\n")
     idx = [i for i, ln in enumerate(lines) if ln.startswith("| 20")]
-    at = idx[-1] + 1 if idx else len(lines)
+    at = len(lines)
+    if idx:
+        at = idx[0]
+        while at < len(lines) and lines[at].startswith("| 20"):
+            at += 1
     return "\n".join(lines[:at] + [row] + lines[at:]) + "\n"
 
 

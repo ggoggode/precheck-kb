@@ -33,7 +33,7 @@ def test_startup_loads_env_without_override_and_logs_line(tmp_path, monkeypatch,
     finally:
         os.environ.pop("KB_STARTUP_TEST_NEW", None)
         deps.get_repository.cache_clear()
-    assert line == "startup kb_mode=dummy repository=FixtureRepository"
+    assert line == "startup kb_mode=dummy repository=FixtureRepository classifier=FixtureClassifier"
     assert [r.getMessage() for r in caplog.records if r.name == "kb.startup"] == [line]
     assert os.environ["KB_STARTUP_TEST_SET"] == "from-env"
 

@@ -1,0 +1,16 @@
+# Build context = runtime only. The Dockerfile copies requirements.txt, schemas/ and kb/ (incl. kb/data fixtures).
+# Never send secrets, local docs, pipeline data or dev tooling to the daemon.
+.env
+.env.*
+!.env.example
+docs
+data
+db
+ingest
+scripts
+tests
+.venv
+.git
+.claude
+__pycache__
+.pytest_cache

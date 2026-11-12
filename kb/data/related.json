@@ -1,0 +1,10 @@
+{
+  "PIPA:17:1@v2023-09-15": {
+    "delegated": [],
+    "guide_sections": ["GUIDE_UNIFIED:3-2@v2025-07"],
+    "cases": [
+      {"chunk_id": "PREC:2016do13263:s2", "source_type": "precedent", "outcome": "violation", "decision_date": "2017-04-07"},
+      {"chunk_id": "DEC:PIPC-2024-015", "source_type": "decision", "outcome": "violation", "decision_date": "2024-05-08"}
+    ]
+  }
+}

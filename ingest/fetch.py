@@ -1,0 +1,171 @@
+"""fetch stage: data/sources.yaml → data/raw/{doc}/...
+
+law_api (target law): lawSearch → exact 법령명한글 == acquisition.query → MST → lawService.
+    saved as data/raw/{doc}/{시행일자 ISO}.json
+law_api (target prec): lawSearch → exact 사건번호 == acquisition.query → 판례일련번호 → lawService.
+    saved as data/raw/{doc}/{case id from manifest chunk_id, e.g. 2016do13263}.json
+Each raw file gets a sidecar {name}.meta.json (ids, dates, search hit minus the detail link,
+which echoes the OC key). The raw file is the lawService response body, unmodified.
+manual_download: only checks save_path; missing → print landing_url and skip (not an error).
+Idempotent: an existing raw file is not fetched again unless force=True.
+"""
+import json
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from ingest.manifest import Manifest, Source, expand_env
+
+SEARCH_DISPLAY = 100
+# per target: (search list key, service root key, exact-match field, id field, id param)
+TARGETS = {
+    "law": ("LawSearch", "law", "법령", "법령명한글", "법령일련번호", "MST"),
+    "prec": ("PrecSearch", "prec", "PrecService", "사건번호", "판례일련번호", "ID"),
+}
+
+
+class FetchError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Fetched:
+    doc_code: str
+    target: str
+    id_param: str
+    id: str
+    date: str  # law: 시행일자, prec: 선고일자 (ISO)
+    path: Path
+    skipped: bool  # True = raw file already existed
+
+
+def iso(yyyymmdd: str) -> str:
+    """'20260911' or '2017.04.07' → '2026-09-11'."""
+    digits = yyyymmdd.replace(".", "").replace("-", "").strip()
+    if len(digits) != 8 or not digits.isdigit():
+        raise FetchError(f"unexpected date format: {yyyymmdd!r}")
+    return f"{digits[:4]}-{digits[4:6]}-{digits[6:]}"
+
+
+def _as_list(v: Any) -> list[dict]:
+    if v is None:
+        return []
+    return v if isinstance(v, list) else [v]
+
+
+class LawApi:
+    def __init__(self, defaults: dict[str, Any], client: httpx.Client | None = None):
+        cfg = defaults["law_api"]
+        self.search_url = cfg["search_endpoint"]
+        self.service_url = cfg["service_endpoint"]
+        self.params = {k: expand_env(str(v)) for k, v in cfg["params"].items()}
+        self.client = client or httpx.Client(timeout=30)
+
+    def _get(self, url: str, **params) -> dict:
+        resp = self.client.get(url, params={**self.params, **params})
+        resp.raise_for_status()
+        body = resp.json()
+        if "result" in body and "msg" in body:  # auth / IP-registration failure
+            raise FetchError(f"law API rejected the request: {body['result']} {body['msg']}")
+        return body
+
+    def search(self, target: str, query: str) -> list[dict]:
+        root, list_key, *_ = TARGETS[target]
+        body = self._get(self.search_url, target=target, query=query, display=SEARCH_DISPLAY)
+        if root not in body:
+            raise FetchError(f"unexpected search response keys: {list(body)}")
+        return _as_list(body[root].get(list_key))
+
+    def service(self, target: str, id_param: str, id_: str) -> dict:
+        service_root = TARGETS[target][2]
+        body = self._get(self.service_url, target=target, **{id_param: id_})
+        if not isinstance(body.get(service_root), dict):  # not found → {"Law": "일치하는 법령이 없습니다..."}
+            raise FetchError(f"lawService {target} {id_param}={id_}: {json.dumps(body, ensure_ascii=False)[:200]}")
+        return body
+
+
+def exact_hit(source: Source, hits: list[dict]) -> dict:
+    _, _, _, match_field, _, _ = TARGETS[source.target]
+    matches = [h for h in hits if h.get(match_field) == source.query]
+    if source.target == "law":
+        current = [h for h in matches if h.get("현행연혁코드") == "현행"]
+        matches = current or matches
+    if len(matches) != 1:
+        found = [h.get(match_field) for h in hits]
+        raise FetchError(f"{source.doc_code}: expected 1 exact match for {source.query!r}, "
+                         f"got {len(matches)} (search returned {found})")
+    return matches[0]
+
+
+def raw_name(source: Source, hit: dict) -> tuple[str, str]:
+    """(file stem, ISO date) for the raw file."""
+    if source.target == "law":
+        date = iso(hit["시행일자"])
+        return date, date
+    date = iso(hit["선고일자"])
+    chunk_id = source.raw.get("chunk_id")
+    stem = chunk_id.split(":", 1)[1] if chunk_id else hit["판례일련번호"]
+    return stem, date
+
+
+def fetch_law_api(source: Source, api: LawApi, raw_dir: Path, force: bool = False) -> Fetched:
+    if source.target not in TARGETS:
+        raise FetchError(f"{source.doc_code}: target {source.target!r} not supported yet "
+                         "(verify its response keys with a real call first)")
+    _, _, _, _, id_field, id_param = TARGETS[source.target]
+    hit = exact_hit(source, api.search(source.target, source.query))
+    stem, date = raw_name(source, hit)
+    path = raw_dir / source.doc_code / f"{stem}.json"
+    result = Fetched(source.doc_code, source.target, id_param, hit[id_field], date, path, skipped=path.exists())
+    if result.skipped and not force:
+        return result
+    body = api.service(source.target, id_param, hit[id_field])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(body, ensure_ascii=False, indent=1), encoding="utf-8")
+    meta = {
+        "doc_code": source.doc_code, "target": source.target, "query": source.query,
+        id_param: hit[id_field], "date": date,
+        "search_hit": {k: v for k, v in hit.items() if not k.endswith("상세링크")},
+        "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    path.with_suffix(".meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    return Fetched(**{**result.__dict__, "skipped": False})
+
+
+def check_manual(source: Source) -> tuple[Path | None, bool]:
+    """(save_path, exists). save_path None when it still has an unresolved {placeholder}."""
+    save = source.acquisition.get("save_path", "")
+    if "{" in save:
+        return None, False
+    path = Path(save)
+    return path, path.exists()
+
+
+def run(manifest: Manifest, *, doc: str | None, sample: bool, method: str | None,
+        force: bool = False, api: LawApi | None = None, out=print) -> int:
+    """Returns the number of failed entries."""
+    raw_dir = Path(manifest.defaults.get("raw_dir", "data/raw"))
+    failures = 0
+    for source in manifest.select(doc=doc, sample=sample, method=method):
+        if source.method == "law_api":
+            api = api or LawApi(manifest.defaults)
+            try:
+                f = fetch_law_api(source, api, raw_dir, force)
+            except (FetchError, httpx.HTTPError) as e:
+                failures += 1
+                out(f"FAIL  {source.doc_code}: {e}")
+                continue
+            state = "skip (exists)" if f.skipped else "fetched"
+            out(f"{state:14} {f.doc_code:12} {f.target:5} {f.id_param}={f.id:<8} date={f.date}  {f.path}")
+        elif source.method == "manual_download":
+            path, exists = check_manual(source)
+            if exists:
+                out(f"{'present':14} {source.doc_code:12} {path}")
+            else:
+                where = path or f"{source.acquisition.get('save_path')} (unresolved placeholder)"
+                out(f"{'missing':14} {source.doc_code:12} {where} → download from "
+                    f"{source.acquisition.get('landing_url')}")
+    return failures

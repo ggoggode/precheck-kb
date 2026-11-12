@@ -218,3 +218,22 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# env
+.env
+
+# data rule: pipeline outputs are rebuilt by `python -m ingest`.
+# Committed: data/sources.yaml, data/tags/, data/dicts/, data/eval/ (except qa_gold.jsonl, results/)
+/data/raw/
+/data/parsed/
+/data/chunks/
+/data/eval/results/
+# quotes the QA PDF (무단전재 금지); rebuilt by scripts/build_qa_gold.py from the PDF + qa_gold_keys.jsonl
+/data/eval/qa_gold.jsonl
+
+# local-only docs (design notes, agent context); never committed
+/docs/
+
+.idea/
+
+CLAUDE.md

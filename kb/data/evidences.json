@@ -1,0 +1,320 @@
+[
+  {
+    "chunk_id": "PIPA:15:1@v2023-09-15",
+    "text": "[DUMMY] 개인정보처리자는 정보주체의 동의를 받은 경우 등에는 개인정보를 수집할 수 있으며 그 수집 목적의 범위에서 이용할 수 있다.",
+    "source_type": "law",
+    "source_title": "개인정보 보호법",
+    "law_area": "pipa",
+    "article": "제15조 제1항",
+    "article_key": "PIPA:15:1",
+    "section_path": "개인정보 보호법 > 제3장 > 제15조 > 제1항",
+    "effective_date": "2023-09-15",
+    "amended_date": "2023-03-14",
+    "published_date": "2023-03-14",
+    "decision_date": null,
+    "cited_articles": [],
+    "status": "current",
+    "processing_types": [
+      "collect_use"
+    ],
+    "obligated_parties": [
+      "provider"
+    ],
+    "outcome": null,
+    "score": 0.81,
+    "url": null
+  },
+  {
+    "chunk_id": "PIPA:17:1@v2023-09-15",
+    "text": "[DUMMY] 개인정보처리자는 정보주체의 동의를 받은 경우 등에는 정보주체의 개인정보를 제3자에게 제공할 수 있다.",
+    "source_type": "law",
+    "source_title": "개인정보 보호법",
+    "law_area": "pipa",
+    "article": "제17조 제1항",
+    "article_key": "PIPA:17:1",
+    "section_path": "개인정보 보호법 > 제3장 > 제17조 > 제1항",
+    "effective_date": "2023-09-15",
+    "amended_date": "2023-03-14",
+    "published_date": "2023-03-14",
+    "decision_date": null,
+    "cited_articles": [],
+    "status": "current",
+    "processing_types": [
+      "provide"
+    ],
+    "obligated_parties": [
+      "provider"
+    ],
+    "outcome": null,
+    "score": 0.93,
+    "url": null
+  },
+  {
+    "chunk_id": "PIPA:17:2@v2023-09-15",
+    "text": "[DUMMY] 개인정보처리자는 제1항에 따른 동의를 받을 때에는 제공받는 자, 제공받는 자의 이용 목적, 제공 항목 등을 정보주체에게 알려야 한다.",
+    "source_type": "law",
+    "source_title": "개인정보 보호법",
+    "law_area": "pipa",
+    "article": "제17조 제2항",
+    "article_key": "PIPA:17:2",
+    "section_path": "개인정보 보호법 > 제3장 > 제17조 > 제2항",
+    "effective_date": "2023-09-15",
+    "amended_date": "2023-03-14",
+    "published_date": "2023-03-14",
+    "decision_date": null,
+    "cited_articles": [],
+    "status": "current",
+    "processing_types": [
+      "provide"
+    ],
+    "obligated_parties": [
+      "provider"
+    ],
+    "outcome": null,
+    "score": 0.88,
+    "url": null
+  },
+  {
+    "chunk_id": "PIPA:17:1@v2020-08-05",
+    "text": "[DUMMY] (개정 전 조문) 개인정보처리자는 정보주체의 동의를 받은 경우 등에는 개인정보를 제3자에게 제공할 수 있다.",
+    "source_type": "law",
+    "source_title": "개인정보 보호법",
+    "law_area": "pipa",
+    "article": "제17조 제1항",
+    "article_key": "PIPA:17:1",
+    "section_path": "개인정보 보호법 > 제3장 > 제17조 > 제1항",
+    "effective_date": "2020-08-05",
+    "amended_date": "2020-02-04",
+    "published_date": "2020-02-04",
+    "decision_date": null,
+    "cited_articles": [],
+    "status": "superseded",
+    "processing_types": [
+      "provide"
+    ],
+    "obligated_parties": [
+      "provider"
+    ],
+    "outcome": null,
+    "score": 0.74,
+    "url": null
+  },
+  {
+    "chunk_id": "PIPA:26:1@v2023-09-15",
+    "text": "[DUMMY] 개인정보처리자가 제3자에게 개인정보의 처리 업무를 위탁하는 경우에는 위탁 업무의 목적 등이 포함된 문서로 하여야 한다.",
+    "source_type": "law",
+    "source_title": "개인정보 보호법",
+    "law_area": "pipa",
+    "article": "제26조 제1항",
+    "article_key": "PIPA:26:1",
+    "section_path": "개인정보 보호법 > 제3장 > 제26조 > 제1항",
+    "effective_date": "2023-09-15",
+    "amended_date": "2023-03-14",
+    "published_date": "2023-03-14",
+    "decision_date": null,
+    "cited_articles": [],
+    "status": "current",
+    "processing_types": [
+      "entrust"
+    ],
+    "obligated_parties": [
+      "entruster"
+    ],
+    "outcome": null,
+    "score": 0.86,
+    "url": null
+  },
+  {
+    "chunk_id": "NETWORK_ACT:50:1@v2024-01-01",
+    "text": "[DUMMY] 누구든지 전자적 전송매체를 이용하여 영리목적의 광고성 정보를 전송하려면 수신자의 명시적인 사전 동의를 받아야 한다.",
+    "source_type": "law",
+    "source_title": "정보통신망 이용촉진 및 정보보호 등에 관한 법률",
+    "law_area": "network",
+    "article": "제50조 제1항",
+    "article_key": "NETWORK_ACT:50:1",
+    "section_path": "정보통신망법 > 제6장 > 제50조 > 제1항",
+    "effective_date": "2024-01-01",
+    "amended_date": "2023-07-01",
+    "published_date": "2023-07-01",
+    "decision_date": null,
+    "cited_articles": [],
+    "status": "current",
+    "processing_types": [
+      "ad_message"
+    ],
+    "obligated_parties": [
+      "all"
+    ],
+    "outcome": null,
+    "score": 0.79,
+    "url": null
+  },
+  {
+    "chunk_id": "NETWORK_ACT:50:1@v2027-01-01",
+    "text": "[DUMMY] (시행 예정 조문) 영리목적의 광고성 정보 전송 시 수신 동의 확인 의무를 강화한다.",
+    "source_type": "law",
+    "source_title": "정보통신망 이용촉진 및 정보보호 등에 관한 법률",
+    "law_area": "network",
+    "article": "제50조 제1항",
+    "article_key": "NETWORK_ACT:50:1",
+    "section_path": "정보통신망법 > 제6장 > 제50조 > 제1항",
+    "effective_date": "2027-01-01",
+    "amended_date": "2026-06-30",
+    "published_date": "2026-06-30",
+    "decision_date": null,
+    "cited_articles": [],
+    "status": "pending",
+    "processing_types": [
+      "ad_message"
+    ],
+    "obligated_parties": [
+      "all"
+    ],
+    "outcome": null,
+    "score": 0.71,
+    "url": null
+  },
+  {
+    "chunk_id": "GUIDE_UNIFIED:3-2@v2025-07",
+    "text": "[DUMMY] 제공과 위탁은 개인정보를 받는 자가 자신의 이익을 위해 이용하는지, 개인정보처리자의 업무를 대신 처리하는지로 구분한다.",
+    "source_type": "guide",
+    "source_title": "개인정보 보호 법령 및 지침·고시 해설(통합 안내서)",
+    "law_area": "pipa",
+    "article": null,
+    "article_key": null,
+    "section_path": "통합 안내서 > 3장 > 3-2",
+    "effective_date": null,
+    "amended_date": null,
+    "published_date": "2025-07-01",
+    "decision_date": null,
+    "cited_articles": [
+      "PIPA:17",
+      "PIPA:26"
+    ],
+    "status": "current",
+    "processing_types": [
+      "provide",
+      "entrust"
+    ],
+    "obligated_parties": [
+      "provider",
+      "entruster"
+    ],
+    "outcome": null,
+    "score": 0.84,
+    "url": null
+  },
+  {
+    "chunk_id": "GUIDE_UNIFIED:3-2@v2024-11",
+    "text": "[DUMMY] (이전 판 안내서) 제공과 위탁은 개인정보를 받는 자의 이익을 위해 이용하는지에 따라 구분한다.",
+    "source_type": "guide",
+    "source_title": "개인정보 보호 법령 및 지침·고시 해설(통합 안내서)",
+    "law_area": "pipa",
+    "article": null,
+    "article_key": null,
+    "section_path": "통합 안내서 > 3장 > 3-2",
+    "effective_date": null,
+    "amended_date": null,
+    "published_date": "2024-11-01",
+    "decision_date": null,
+    "cited_articles": [
+      "PIPA:17",
+      "PIPA:26"
+    ],
+    "status": "superseded",
+    "processing_types": [
+      "provide",
+      "entrust"
+    ],
+    "obligated_parties": [
+      "provider",
+      "entruster"
+    ],
+    "outcome": null,
+    "score": 0.69,
+    "url": null
+  },
+  {
+    "chunk_id": "QA:015@v2024-12",
+    "text": "[DUMMY] 질문: 제휴사와 공동 이벤트로 수집한 응모자 정보를 제휴사에 넘기려면? 답변: 제휴사가 자기 목적으로 쓰면 제3자 제공 동의가 필요하다.",
+    "source_type": "qa",
+    "source_title": "개인정보 보호 질의응답 모음",
+    "law_area": "pipa",
+    "article": null,
+    "article_key": null,
+    "section_path": "질의응답 > 제공 > 2024-015",
+    "effective_date": null,
+    "amended_date": null,
+    "published_date": "2024-12-01",
+    "decision_date": null,
+    "cited_articles": [
+      "PIPA:17"
+    ],
+    "status": "current",
+    "processing_types": [
+      "provide"
+    ],
+    "obligated_parties": [
+      "provider"
+    ],
+    "outcome": "case_by_case",
+    "score": 0.77,
+    "url": null
+  },
+  {
+    "chunk_id": "DEC:PIPC-2024-015",
+    "text": "[DUMMY] 경품 이벤트 응모자 정보를 동의 없이 제휴사에 제공한 행위를 개인정보 보호법 제17조 위반으로 보고 과징금을 부과한 결정.",
+    "source_type": "decision",
+    "source_title": "개인정보보호위원회 심의·의결 PIPC-2024-015",
+    "law_area": "pipa",
+    "article": null,
+    "article_key": null,
+    "section_path": null,
+    "effective_date": null,
+    "amended_date": null,
+    "published_date": "2024-05-20",
+    "decision_date": "2024-05-08",
+    "cited_articles": [
+      "PIPA:15",
+      "PIPA:17"
+    ],
+    "status": "current",
+    "processing_types": [
+      "provide"
+    ],
+    "obligated_parties": [
+      "provider"
+    ],
+    "outcome": "violation",
+    "score": 0.83,
+    "url": null
+  },
+  {
+    "chunk_id": "PREC:2016do13263:s2",
+    "text": "[DUMMY] 경품 이벤트로 수집한 응모자 개인정보를 보험사에 넘긴 행위가 제3자 제공에 해당하고 동의 절차가 부적법하다고 본 사례.",
+    "source_type": "precedent",
+    "source_title": "대법원 2016도13263 판결",
+    "law_area": "pipa",
+    "article": null,
+    "article_key": null,
+    "section_path": null,
+    "effective_date": null,
+    "amended_date": null,
+    "published_date": null,
+    "decision_date": "2017-04-07",
+    "cited_articles": [
+      "PIPA:17",
+      "PIPA:26"
+    ],
+    "status": "current",
+    "processing_types": [
+      "provide"
+    ],
+    "obligated_parties": [
+      "provider"
+    ],
+    "outcome": "violation",
+    "score": 0.9,
+    "url": null
+  }
+]

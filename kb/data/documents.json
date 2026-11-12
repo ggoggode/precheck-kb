@@ -1,0 +1,29 @@
+[
+  {
+    "document_id": "GUIDE_UNIFIED@v2025-07",
+    "title": "개인정보 보호 법령 및 지침·고시 해설(통합 안내서)",
+    "source_type": "guide",
+    "law_area": "pipa",
+    "version": "2025-07",
+    "published_date": "2025-07-01",
+    "status": "current"
+  },
+  {
+    "document_id": "GUIDE_UNIFIED@v2024-11",
+    "title": "개인정보 보호 법령 및 지침·고시 해설(통합 안내서)",
+    "source_type": "guide",
+    "law_area": "pipa",
+    "version": "2024-11",
+    "published_date": "2024-11-01",
+    "status": "superseded"
+  },
+  {
+    "document_id": "QA@v2024-12",
+    "title": "개인정보 보호 질의응답 모음",
+    "source_type": "qa",
+    "law_area": "pipa",
+    "version": "2024-12",
+    "published_date": "2024-12-01",
+    "status": "current"
+  }
+]

@@ -1,0 +1,140 @@
+"""Search flags for PgRepository. v2 default: A on, B and C off. A off too → the v1 baseline path.
+Read from the environment (KB_SEARCH_*) or passed explicitly (scripts/eval_search.py).
+
+A citation_expansion  top-N non-law hits → their cited_articles (조) → law/decree chunks of those articles
+                      as an extra ranking (most-cited article first), fused with the vector ranking by RRF.
+B term_expansion      query_tags → statute terms (data/dicts/statute_terms.yaml) appended to the query, used for
+                      the law/decree rankings only (vector, and BM25 when C is on). query_tags stay the baseline ones.
+C hybrid              BM25 over kiwipiepy morphemes (in-memory, one index per source_type) + vector, fused by RRF.
+Evidence.score is always cosine similarity to the query; the fused RRF value (Σ 1/(rrf_k + rank)) only orders
+results and is returned as SearchHits.rank. A alone runs on pgvector top-N + one extra query (no new deps).
+kiwipiepy / rank_bm25 are dev-only dependencies (requirements-dev.txt), imported only when C is on.
+"""
+import os
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
+
+import yaml
+
+from kb.domain import article_of
+from schemas import Evidence
+
+_TRUE = {"1", "true", "on", "yes"}
+DEFAULT_TERMS_PATH = Path(__file__).parents[2] / "data" / "dicts" / "statute_terms.yaml"
+
+
+@dataclass(frozen=True)
+class SearchSettings:
+    citation_expansion: bool = True    # A (v2 default)
+    term_expansion: bool = False       # B
+    hybrid: bool = False               # C
+    pool: int = 50                     # per-source depth of each ranking before fusion
+    citation_top_n: int = 10           # non-law hits whose cited_articles are expanded (A)
+    rrf_k: int = 60
+    terms_path: Path = DEFAULT_TERMS_PATH
+
+    @property
+    def any(self) -> bool:
+        return self.citation_expansion or self.term_expansion or self.hybrid
+
+    @property
+    def fused(self) -> bool:
+        return self.citation_expansion or self.hybrid
+
+    @property
+    def label(self) -> str:
+        on = [n for n, f in (("A", self.citation_expansion), ("B", self.term_expansion), ("C", self.hybrid)) if f]
+        return "+".join(on) or "baseline"
+
+    @classmethod
+    def baseline(cls) -> "SearchSettings":
+        """v1: vector only, every flag off."""
+        return cls(citation_expansion=False)
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] = os.environ) -> "SearchSettings":
+        def flag(name: str, default: bool = False) -> bool:
+            raw = env.get(name, "").strip().lower()
+            return default if raw == "" else raw in _TRUE
+        return cls(citation_expansion=flag("KB_SEARCH_CITATION_EXPANSION", default=True),
+                   term_expansion=flag("KB_SEARCH_TERM_EXPANSION"),
+                   hybrid=flag("KB_SEARCH_HYBRID"),
+                   terms_path=Path(env.get("KB_SEARCH_TERMS_PATH") or DEFAULT_TERMS_PATH))
+
+
+def rrf(rankings: Iterable[Sequence[str]], k: int) -> dict[str, float]:
+    """Reciprocal rank fusion: Σ over rankings of 1/(k + rank), rank from 1. Absent → contributes 0."""
+    out: dict[str, float] = {}
+    for ranking in rankings:
+        for rank, cid in enumerate(ranking, start=1):
+            out[cid] = out.get(cid, 0.0) + 1.0 / (k + rank)
+    return out
+
+
+@cache
+def load_terms(path: Path) -> dict[str, list[str]]:
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    return {str(k): [str(t) for t in (v or [])] for k, v in (data.get("terms") or {}).items()}
+
+
+def expand_query(query: str, tags: Sequence[str], terms: Mapping[str, Sequence[str]]) -> str:
+    """Append each tag's statute terms once, in tag order. No tags / no terms → the query unchanged."""
+    extra: list[str] = []
+    for tag in tags:
+        extra += [t for t in terms.get(str(tag), []) if t not in extra]
+    return " ".join([query, *extra]) if extra else query
+
+
+def cited_article_ranking(hits: Sequence[Evidence], top_n: int) -> list[str]:
+    """Article keys (조) cited by the first top_n hits: most-cited first, ties in first-seen order."""
+    counts: Counter[str] = Counter()
+    first: dict[str, int] = {}
+    for e in hits[:top_n]:
+        for key in dict.fromkeys(article_of(a) for a in e.cited_articles):  # count once per hit
+            counts[key] += 1
+            first.setdefault(key, len(first))
+    return sorted(counts, key=lambda a: (-counts[a], first[a]))
+
+
+# ---- C: BM25 ----
+_KEEP_TAGS = ("NN", "NR", "SL", "SH", "SN", "VV", "VA", "XR")
+
+
+@cache
+def _kiwi():
+    try:
+        from kiwipiepy import Kiwi
+    except ImportError as e:  # pragma: no cover
+        raise RuntimeError("KB_SEARCH_HYBRID needs kiwipiepy and rank_bm25 (requirements-dev.txt)") from e
+    return Kiwi()
+
+
+def tokenize(text: str) -> list[str]:
+    """Content morphemes (nouns, numbers, foreign words, verb/adjective stems), lowercased."""
+    return [t.form.lower() for t in _kiwi().tokenize(text) if t.tag.startswith(_KEEP_TAGS)]
+
+
+class Bm25Index:
+    """One BM25Okapi per source_type over (chunk_id, source_type, text) rows."""
+
+    def __init__(self, docs: Iterable[tuple[str, str, str]]):
+        from rank_bm25 import BM25Okapi
+
+        grouped: dict[str, tuple[list[str], list[list[str]]]] = {}
+        for cid, stype, text in docs:
+            ids, toks = grouped.setdefault(stype, ([], []))
+            ids.append(cid)
+            toks.append(tokenize(text) or ["∅"])
+        self._by_type = {t: (ids, BM25Okapi(toks)) for t, (ids, toks) in grouped.items()}
+
+    def rank(self, query: str, source_type: str, allowed: Mapping[str, object] | set[str]) -> list[str]:
+        """chunk_ids of source_type with a positive BM25 score, best first, restricted to `allowed`."""
+        if source_type not in self._by_type:
+            return []
+        ids, bm = self._by_type[source_type]
+        scores = bm.get_scores(tokenize(query))
+        order = sorted(range(len(ids)), key=lambda i: -scores[i])
+        return [ids[i] for i in order if scores[i] > 0 and ids[i] in allowed]

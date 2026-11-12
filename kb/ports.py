@@ -59,6 +59,21 @@ class Embedder(Protocol):
     def embed(self, texts: Sequence[str]) -> list[list[float]]: ...
 
 
+@dataclass(frozen=True)
+class ChatResult:
+    content: str  # the model's JSON text
+    model: str  # model id the API reports
+    usage: dict[str, int]  # prompt_tokens, completion_tokens (as the API reports them)
+
+
+class ChatModel(Protocol):
+    """One chat completion with a strict JSON-schema response format. `model` is the requested model id."""
+
+    model: str
+
+    def complete(self, messages: list[dict[str, str]], schema_name: str, schema: dict) -> ChatResult: ...
+
+
 class Classifier(Protocol):
     def classify(self, req: ClassifyRequest) -> ClassifyResult: ...  # 인용 검증·강도 재계산 전 결과
     def no_evidence_topic(self, req: ClassifyRequest) -> str: ...

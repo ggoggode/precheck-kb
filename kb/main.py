@@ -18,7 +18,8 @@ def startup(env_file: Path = ENV_FILE) -> str:
     import 시점이 아니라 lifespan에서 부른다: 테스트가 kb.main을 import해도 .env(KB_MODE=real 등)를 읽지 않게."""
     if env_file.is_file():
         load_dotenv(env_file, override=False)
-    line = f"startup kb_mode={deps.kb_mode()} repository={type(deps.get_repository()).__name__}"
+    line = (f"startup kb_mode={deps.kb_mode()} repository={type(deps.get_repository()).__name__} "
+            f"classifier={type(deps.get_classifier()).__name__}")
     startup_logger.info(line)
     return line
 

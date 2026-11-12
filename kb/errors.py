@@ -18,7 +18,15 @@ class NotFoundError(Exception):
         self.message = message
 
 
+class UpstreamError(RuntimeError):
+    """A dependency (e.g. the classifier's LLM API) failed or returned unusable output → 502 HTTP_ERROR."""
+
+
 def install(app: FastAPI) -> None:
+    @app.exception_handler(UpstreamError)
+    async def _upstream(_: Request, exc: UpstreamError) -> JSONResponse:
+        return error_response(502, "HTTP_ERROR", f"upstream error: {exc}", None)
+
     @app.exception_handler(RequestValidationError)
     async def _validation(_: Request, exc: RequestValidationError) -> JSONResponse:
         body = exc.body

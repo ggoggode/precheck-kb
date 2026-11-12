@@ -104,6 +104,34 @@ def verify_citations(result: ClassifyResult, input_ids: set[str], topic_of: Call
     return result
 
 
+UNKNOWN_SLOT_VALUES = frozenset({None, "", "unknown"})
+
+
+def slot_known(slots: Mapping, key: str) -> bool:
+    """A slot is known when present with a value other than None / "" / "unknown"."""
+    return key in slots and slots[key] not in UNKNOWN_SLOT_VALUES
+
+
+def resolve_branches(result: ClassifyResult, slots: Mapping) -> int:
+    """Invariant "known slot → resolved type, no branches", in place: an issue with type=null whose branches all
+    hang on one slot that is known gets the matching branch's type and branches=[] (decided_by unchanged).
+    Issues with a type lose their branches. No matching branch → left unresolved (the caller logs it).
+    Returns how many issues it resolved."""
+    resolved = 0
+    for issue in result.issues:
+        if issue.type is not None:
+            issue.branches = []
+            continue
+        keys = {k for b in issue.branches for k in b.if_}
+        if len(keys) != 1 or not slot_known(slots, key := next(iter(keys))):
+            continue
+        match = next((b for b in issue.branches if str(b.if_[key]) == str(slots[key])), None)
+        if match:
+            issue.type, issue.branches = match.type, []
+            resolved += 1
+    return resolved
+
+
 def evidence_strength(types: set[SourceType]) -> EvidenceStrength | None:
     """strong = 법령 + (안내서 | 사례) · moderate = 법령만 | 안내서 + 사례 · weak = 사례 또는 질의응답만.
     규칙이 정의하지 않은 조합(예: 안내서만, 법령 + 질의응답)은 None."""

@@ -1,4 +1,6 @@
-"""구현 선택을 한 곳에서 한다. KB_MODE 환경변수(기본 dummy)로 고른다. real = PgRepository + 더미 분류기·작업.
+"""구현 선택을 한 곳에서 한다. KB_MODE 환경변수(기본 dummy)로 저장소를 고른다. real = PgRepository + 더미 작업.
+분류기는 CLASSIFIER_MODE(기본 dummy)로 따로 고른다: llm = CLASSIFY_VERSION(기본 v2 = LLMClassifierV2 + 판정표, v1.1 = LLMClassifier).
+CLASSIFY_MODEL 필수, 근거 본문은 KB_MODE 저장소에서 조회.
 
 실제 구현을 추가하면 아래 세 함수에 분기만 추가한다. 라우터·schemas·계약 테스트는 바꾸지 않는다.
 """
@@ -32,12 +34,28 @@ def get_repository() -> EvidenceRepository:
     raise _unsupported()
 
 
+def classifier_mode() -> str:
+    return os.environ.get("CLASSIFIER_MODE", "dummy")
+
+
 @cache
 def get_classifier() -> Classifier:
-    if kb_mode() in ("dummy", "real"):  # v1 real mode swaps only the repository
+    if kb_mode() not in ("dummy", "real"):
+        raise _unsupported()
+    if classifier_mode() == "dummy":
         from kb.dummy.classifier import FixtureClassifier
         return FixtureClassifier()
-    raise _unsupported()
+    if classifier_mode() == "llm":
+        from kb.real.llm import make_chat
+        version = os.environ.get("CLASSIFY_VERSION", "v2")
+        if version == "v2":  # decision table kb/real/classify_rules.yaml, validated here (startup)
+            from kb.real.classifier_v2 import LLMClassifierV2
+            return LLMClassifierV2(make_chat(), get_repository())
+        if version == "v1.1":
+            from kb.real.classifier import LLMClassifier
+            return LLMClassifier(make_chat(), get_repository())
+        raise RuntimeError(f"CLASSIFY_VERSION={version!r} is not supported (supported: v2, v1.1)")
+    raise RuntimeError(f"CLASSIFIER_MODE={classifier_mode()!r} is not supported (supported: dummy, llm)")
 
 
 @cache

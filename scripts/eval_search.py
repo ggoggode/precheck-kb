@@ -8,12 +8,13 @@ deduplicated in rank order).
   MRR       mean of 1 / rank of the first gold article (0 if not in the list)
   PIPA:17   rank of PIPA:17 for the smoke item (None = not in the list)
   latency   mean ms of repo.search + contract selection, query embeddings from the cache
-Query embeddings are cached in data/eval/results/query_embeddings.json (keyed by model + text), so reruns
-make no API calls. Each run writes data/eval/results/{date}T{HHMMSS}_{label}.json (never overwritten) and appends a row to
+Query embeddings are cached in data/eval/results/query_embeddings.json (keyed by model + text). Offline by
+default: a cache miss exits with status 2 before any API call (new query text, e.g. B after a tag change);
+--online allows the paid embedding calls and adds them to the cache. Each run writes data/eval/results/{date}T{HHMMSS}_{label}.json (never overwritten) and appends a row to
 docs/human/experiments.md, unless a row for the same label already exists (any date) or --no-log.
 The gold file is data/eval/qa_gold.jsonl (gitignored); build it with scripts/build_qa_gold.py.
 
-usage: .venv/bin/python scripts/eval_search.py [label ...] [--k 20] [--no-log]
+usage: .venv/bin/python scripts/eval_search.py [label ...] [--k 20] [--no-log] [--offline | --online]
        label = baseline | v2-default | v2.1 | A | B | C joined by "+" (A+B, A+B+C …)  (named versions: VERSIONS)
        none → baseline,A,B,C,A+B,A+B+C
 """
@@ -47,11 +48,16 @@ FLAGS = {"A": "citation_expansion", "B": "term_expansion", "C": "hybrid"}
 DEFAULT_RUNS = ("baseline", "A", "B", "C", "A+B", "A+B+C")
 
 
-class CachedEmbedder:
-    """Wraps make_embedder() lazily: the API embedder is created only on a cache miss."""
+class CacheMiss(SystemExit):
+    """Offline run needed an embedding that is not cached (exit status 2, no API call made)."""
 
-    def __init__(self, path: Path, model: str, dim: int):
-        self.path, self.model, self.dim = path, model, dim
+
+class CachedEmbedder:
+    """Wraps make_embedder() lazily: the API embedder is created only on a cache miss.
+    offline=True: a miss raises CacheMiss instead (the API embedder is never created)."""
+
+    def __init__(self, path: Path, model: str, dim: int, *, offline: bool = True):
+        self.path, self.model, self.dim, self.offline = path, model, dim, offline
         self._cache: dict[str, list[float]] = json.loads(path.read_text()) if path.exists() else {}
         self._inner = None
         self.misses = 0
@@ -59,6 +65,11 @@ class CachedEmbedder:
     def embed(self, texts):
         keys = [f"{self.model}\t{t}" for t in texts]
         missing = [t for k, t in zip(keys, texts) if k not in self._cache]
+        if missing and self.offline:
+            print(f"offline: {len(missing)} query embedding(s) not cached (model {self.model}), e.g. "
+                  f"{missing[0][:80]!r}. Re-run with --online (make eval-search ONLINE=1) to allow paid calls.",
+                  file=sys.stderr)
+            raise CacheMiss(2)
         if missing:
             self._inner = self._inner or make_embedder()
             for t, v in zip(missing, self._inner.embed(missing)):
@@ -199,17 +210,26 @@ def insert_row(text: str, row: str) -> str:
     return "\n".join(lines[:at] + [row] + lines[at:]) + "\n"
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser()
     ap.add_argument("labels", nargs="*", help="runs to do (default: all six)")
     ap.add_argument("--k", type=int, default=20)
     ap.add_argument("--no-log", action="store_true")
+    net = ap.add_mutually_exclusive_group()
+    net.add_argument("--offline", dest="online", action="store_false", help="fail on a cache miss (default)")
+    net.add_argument("--online", dest="online", action="store_true", help="allow paid embedding calls on a miss")
+    ap.set_defaults(online=False)  # explicit: with a shared dest, store_false would make the default True
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = build_parser()
     args = ap.parse_args(argv)
     load_dotenv(ROOT / ".env", override=False)
     url = os.environ["DATABASE_URL"]
     items = [json.loads(ln) for ln in GOLD.read_text(encoding="utf-8").splitlines() if ln.strip()]
     emb = CachedEmbedder(CACHE, os.environ.get("EMBED_MODEL", "text-embedding-3-small"),
-                         int(os.environ.get("EMBED_DIM", "1536")))
+                         int(os.environ.get("EMBED_DIM", "1536")), offline=not args.online)
     RESULTS.mkdir(parents=True, exist_ok=True)
     chunks = None
     try:

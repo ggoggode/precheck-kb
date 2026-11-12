@@ -87,3 +87,43 @@ def test_insert_row_goes_into_the_table_not_after_later_sections():
     out = ev.insert_row(text, "| 2026-11-12 | b |")
     assert out == "# t\n\n| 날짜 | x |\n|---|---|\n| 2026-11-11 | a |\n| 2026-11-12 | b |\n\n## 결론\n\n- note\n"
     assert ev.insert_row("# t\n", "| 2026-11-12 | b |") == "# t\n| 2026-11-12 | b |\n"
+
+
+class _CountingInner:
+    model = "m"
+
+    def __init__(self):
+        self.calls = 0
+
+    def embed(self, texts):
+        self.calls += 1
+        return [[0.0] for _ in texts]
+
+
+def test_cached_embedder_offline_fails_on_miss_without_api(tmp_path, monkeypatch):
+    cache = tmp_path / "q.json"
+    cache.write_text('{"m\\thit": [1.0]}')
+    monkeypatch.setattr(ev, "make_embedder", lambda: pytest.fail("API embedder created offline"))
+    emb = ev.CachedEmbedder(cache, "m", 1)  # offline is the default
+    assert emb.embed(["hit"]) == [[1.0]]
+    with pytest.raises(SystemExit) as e:
+        emb.embed(["hit", "miss"])
+    assert e.value.code == 2 and emb.misses == 0
+    assert cache.read_text() == '{"m\\thit": [1.0]}'
+
+
+def test_cached_embedder_online_calls_api_on_miss(tmp_path, monkeypatch):
+    inner = _CountingInner()
+    monkeypatch.setattr(ev, "make_embedder", lambda: inner)
+    emb = ev.CachedEmbedder(tmp_path / "q.json", "m", 1, offline=False)
+    assert emb.embed(["a", "b"]) == [[0.0], [0.0]]
+    assert emb.embed(["a"]) == [[0.0]] and inner.calls == 1 and emb.misses == 2
+
+
+def test_eval_search_cli_defaults_offline():
+    p = ev.build_parser()
+    assert p.parse_args([]).online is False
+    assert p.parse_args(["B", "--offline"]).online is False
+    assert p.parse_args(["B", "--online"]).online is True
+    with pytest.raises(SystemExit):
+        p.parse_args(["--offline", "--online"])

@@ -16,9 +16,10 @@ run:  ## API server on :8000 (KB_MODE etc. from .env)
 
 # LABEL: baseline | v2-default | v2.1 | A | B | C joined by + (e.g. LABEL=A+B); empty → all six runs
 LABEL ?=
+ONLINE ?=  # non-empty → eval targets may make paid API calls on a cache miss
 
-eval-search:  ## search ablations on data/eval/qa_gold.jsonl (real DB; cached query embeddings); `make eval-search LABEL=A+B`
-	$(LOAD_ENV) $(PY) scripts/eval_search.py $(LABEL)
+eval-search:  ## search ablations on data/eval/qa_gold.jsonl (real DB; offline: cache miss fails); `make eval-search LABEL=A+B [ONLINE=1]`
+	$(LOAD_ENV) $(PY) scripts/eval_search.py $(LABEL) $(if $(ONLINE),--online,--offline)
 
 db-up:  ## start Postgres+pgvector and wait until healthy
 	$(LOAD_ENV) docker compose up -d --wait db

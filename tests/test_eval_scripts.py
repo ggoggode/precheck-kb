@@ -140,6 +140,36 @@ def test_eval_classify_cli_defaults_offline():
     assert p.parse_args([]).online is False and p.parse_args(["--online"]).online is True
 
 
+# ---- eval_e2e ----
+e2e = _load("eval_e2e")
+
+
+def test_eval_e2e_cli_defaults_offline_and_flag_d():
+    p = e2e.build_parser()
+    a = p.parse_args([])
+    assert a.online is False and a.slot_enrichment is False and a.k == 3 and a.runs == 1
+    assert p.parse_args(["--online", "--slot-enrichment"]).slot_enrichment is True
+    assert ev.settings_for("A+D").slot_enrichment and ev.canonical("D+A") == "A+D"
+
+
+def test_eval_e2e_labels_and_coverage():
+    from schemas import Evidence
+
+    def law(cid, key, status="current"):
+        return Evidence(chunk_id=cid, text="t", source_type="law", source_title="l", law_area="pipa", status=status,
+                        article_key=key, effective_date="2026-09-11")
+    guide = Evidence(chunk_id="G:1", text="t", source_type="guide", source_title="g", law_area="pipa", status="current",
+                     published_date="2025-07-01")
+    evs = [law("PIPA:26:1@v1", "PIPA:26:1"), guide, law("PIPA:17@v2", "PIPA:17", status="pending")]
+    labels = e2e.simulate_labels(evs)
+    assert labels == [{"chunk_id": "PIPA:26:1@v1", "is_valid": True, "binding": True},
+                      {"chunk_id": "G:1", "is_valid": True, "binding": False},
+                      {"chunk_id": "PIPA:17@v2", "is_valid": False, "binding": True}]
+    cov = e2e.coverage(evs, ["PIPA:17", "PIPA:26", "NETWORK_ACT:50"])
+    assert cov["coverage"] == round(2 / 3, 3) and cov["missing"] == ["NETWORK_ACT:50"]
+    assert cov["gold_ranks"] == {"PIPA:17": 2, "PIPA:26": 1, "NETWORK_ACT:50": None}
+
+
 def test_cached_chat_offline_miss_exits_without_call(tmp_path, monkeypatch):
     chat = ec.CachedChat(tmp_path / "c.json", "m", offline=True, api_key="sk-x")
     monkeypatch.setattr(chat._api, "complete", lambda *a: pytest.fail("API called offline"))

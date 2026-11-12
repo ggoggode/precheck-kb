@@ -6,7 +6,7 @@ PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점
 
 `KB_MODE=real`로 실행하는 것이 기본 사용 경로다. Postgres + pgvector에 적재한 공개 법령·안내서·판례로 `/search`·`/kb/chunks`·related·history·documents를 조회한다(벡터 검색 + 인용 확장, v2.1). 아래 "빠른 시작" 참고.
 
-판정(`/classify`)은 `CLASSIFIER_MODE=llm`일 때 LLM 판정이다(`OPENAI_API_KEY`, `CLASSIFY_MODEL` 필요, `CLASSIFY_VERSION=v2` 판정표가 기본, `v1`은 모델 직접 판정). 지정하지 않으면 고정 예시 응답이다. 다른 파트와의 연동 규칙·예시·체크리스트는 **[INTEGRATION.md](INTEGRATION.md)**, 계약 스냅샷은 `openapi.json`(`make openapi`), 실제 응답 fixture는 `tests/fixtures/shared/`(`make fixtures ONLINE=1`).
+판정(`/classify`)은 `CLASSIFIER_MODE=llm`일 때 LLM 판정이고, 지정하지 않으면 고정 예시 응답이다(아래 "다른 파트 연동").
 
 > **아직 고정 예시 응답인 엔드포인트**: `POST /kb/documents`·`/kb/laws/sync`·`/kb/jobs/{job_id}`(적재 job), 그리고 `CLASSIFIER_MODE`를 지정하지 않은 `/classify`. 실제 구현 예정이고, Swagger 설명에도 적혀 있다. 적재 job은 메모리에만 있어서 서버를 재시작하면 초기화된다(실패 예시 `job_sample_failed`만 남음). 법령 갱신은 지금은 `python -m ingest`로 한다.
 
@@ -32,7 +32,14 @@ PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점
 - related: (1) 법령 API에서 위임 데이터(3단 비교)를 쓸 수 있고, (2) 사례 인용 추출이 쓸 만한 수준이 되면 확정한다. 우선순위 P2라 빠질 수 있다.
 
 계약은 `schemas/`(Pydantic)가 기준이다. 다른 파트는 `from schemas import Evidence, ClassifyResult, ...`로 가져다 쓴다.
-계약 확인은 실행 중인 서버의 OpenAPI 문서(`/docs`)나 커밋된 스냅샷 `openapi.json`, 그리고 `tests/contract/`를 본다. 스키마에 없는 의미(chunk_id 형식, 분기·insufficient 해석, 라벨 규칙)는 [INTEGRATION.md](INTEGRATION.md)가 기준이다.
+계약 확인은 실행 중인 서버의 OpenAPI 문서(`/docs`)와 `tests/contract/`를 본다.
+
+## 다른 파트 연동
+
+- 연동 규칙·API 예시·파트별 체크리스트: **[INTEGRATION.md](INTEGRATION.md)** — 스키마가 말하지 못하는 의미(chunk_id 형식, 분기·insufficient 해석, 라벨 규칙)의 기준.
+- 계약 스냅샷: `openapi.json` — 서버 없이 읽는 OpenAPI 문서(`make openapi`로 갱신, 오래되면 `make test`가 실패).
+- 서버 없이 테스트: `tests/fixtures/shared/*.json`의 `request`/`response` 짝(실제 KB·LLM 판정 응답)을 mock으로 쓴다.
+- 실제 판정: `.env`에 `CLASSIFIER_MODE=llm`, `CLASSIFY_MODEL`(예 `gpt-4.1-mini`), `OPENAI_API_KEY`. 미지정 시 `/classify`는 고정 예시 응답.
 
 ## 빠른 시작
 
@@ -55,7 +62,9 @@ make run                        # 6. 서버 http://localhost:8000/docs. 시작�
 
 `make test-db`는 `_test` DB에 fixture를 적재해 계약 테스트를 실제 저장소로 다시 돌린다.
 
-검색 평가: `make eval-search [LABEL=v2.1]` → `data/eval/qa_gold.jsonl`(QA 목차 99문항 + smoke, 커밋 안 함)로 버전(`baseline`·`v2-default`·`v2.1`)·플래그 조합 비교. 기본은 오프라인: 질의 임베딩 캐시(`data/eval/results/query_embeddings.json`)에 없는 질의가 있으면 API를 부르지 않고 실패하고, `ONLINE=1`을 붙여야 유료 임베딩 호출을 한다. 플래그: `KB_SEARCH_CITATION_EXPANSION`(A, 기본 on — `false`로 끄면 v1 벡터만), `KB_SEARCH_TERM_EXPANSION`(B)·`KB_SEARCH_HYBRID`(C, 기본 off, 개발 의존성·`data/dicts` 필요라 Docker 이미지에서는 못 켬). 평가셋은 QA PDF를 받은 뒤 `.venv/bin/python scripts/build_qa_gold.py`로 만든다(정답은 커밋된 `data/eval/qa_gold_keys.jsonl`, 질문은 PDF에서).
+검색 평가: `make eval-search [LABEL=v2.1]` → `data/eval/qa_gold.jsonl`(QA 목차 99문항 + smoke, 커밋 안 함)로 버전(`baseline`·`v2-default`·`v2.1`)·플래그 조합 비교. 기본은 오프라인: 질의 임베딩 캐시(`data/eval/results/query_embeddings.json`)에 없는 질의가 있으면 API를 부르지 않고 실패하고, `ONLINE=1`을 붙여야 유료 임베딩 호출을 한다. 플래그: `KB_SEARCH_CITATION_EXPANSION`(A, 기본 on — `false`로 끄면 v1 벡터만), `KB_SEARCH_TERM_EXPANSION`(B)·`KB_SEARCH_HYBRID`(C, 기본 off, 개발 의존성·`data/dicts` 필요라 Docker 이미지에서는 못 켬), `KB_SEARCH_SLOT_ENRICHMENT`(D, 기본 off: 슬롯 → 조문 용어 두 번째 질의를 법령·시행령에 돌려 RRF 융합, `data/dicts` 필요).
+
+엔드투엔드 평가: `make eval-e2e [ONLINE=1] [E2E_ARGS="--slot-enrichment --runs 3 --no-cache"]` → 시나리오 7문항을 질의+슬롯 → `/search`(k=3) → 라벨 흉내 → `/classify`로 돌려 근거 커버리지(`gold_article_keys`)와 판정 통과를 고정 근거 평가와 비교한다. 결과·결론은 `docs/human/experiments.md` "엔드투엔드 평가". 평가셋은 QA PDF를 받은 뒤 `.venv/bin/python scripts/build_qa_gold.py`로 만든다(정답은 커밋된 `data/eval/qa_gold_keys.jsonl`, 질문은 PDF에서).
 
 판정 평가: `make eval-classify [ONLINE=1]` → `data/eval/classify_gold.jsonl`(시나리오 7문항)을 LLM 판정으로 채점(`CLASSIFY_MODEL`, `CLASSIFY_VERSION=v1|v2`). 기본은 오프라인(응답 캐시 없으면 실패). 결과·판 선택 규칙은 `docs/human/experiments.md`·`versions.md`.
 

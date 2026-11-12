@@ -44,7 +44,7 @@ CACHE = RESULTS / "query_embeddings.json"
 EXPERIMENTS = ROOT / "docs/human/experiments.md"
 SMOKE_ID = "SMOKE:001"
 EVAL_TYPES = (SourceType.law, SourceType.decree)
-FLAGS = {"A": "citation_expansion", "B": "term_expansion", "C": "hybrid"}
+FLAGS = {"A": "citation_expansion", "B": "term_expansion", "C": "hybrid", "D": "slot_enrichment"}
 DEFAULT_RUNS = ("baseline", "A", "B", "C", "A+B", "A+B+C")
 
 

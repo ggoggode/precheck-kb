@@ -69,7 +69,7 @@ make docker-run
   "request_id": "fixture-card_co_unknown"
 }
 ```
-- `slots`: 2번의 Slots를 `model_dump()`한 dict를 그대로 넣는다. 지금 검색은 slots를 쓰지 않는다(v3에서 쓸 예정). 넣어 두면 나중에 바꿀 것이 없다.
+- `slots`: 2번의 Slots를 `model_dump()`한 dict를 그대로 넣는다. 기본 설정의 검색은 slots를 쓰지 않는다(슬롯 보강 플래그 `KB_SEARCH_SLOT_ENRICHMENT`는 실험용, 기본 off). 넣어 두면 나중에 바꿀 것이 없다.
 - `top_k_per_source`: 1~20, 기본 3. source_type마다 이 수만큼 고르므로 응답은 최대 `3 × source_type 수`개다(위 요청은 15개).
 - `filters`: `{"source_types": [...], "as_of": "YYYY-MM-DD"}` 선택. `as_of`는 status 계산 기준일(기본 오늘).
 

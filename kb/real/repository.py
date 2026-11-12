@@ -12,7 +12,9 @@ search: cosine distance on chunk_embeddings for the active embedder model, curre
   v2 default = citation expansion (flag A, _search_citation): pgvector top-`pool` per source, cited_articles of
   the top non-law hits → only those law/decree chunks fetched, per-source RRF. Evidence.score stays cosine;
   the fused value is SearchHits.rank (ordering only). A off → v1 baseline SQL. B or C on → _search_flagged
-  (full scan experiment path). `exclude` (chunk_ids, not in the port) is for scripts/eval_search.py.
+  (full scan experiment path). D (slot_enrichment, off): slots → candidate types → statute-term query embedded
+  and run on law/decree only, one more ranking per law type in the RRF (both paths; chunks it adds get their
+  cosine to the ORIGINAL query). `exclude` (chunk_ids, not in the port) is for scripts/eval_search.py.
 related: reverse lookups over cited_articles of the chunk's article (law/decree chunks only), current only,
   RELATED_LIMIT each; cases one chunk per case document and only when outcome and decision_date are set.
 history: one entry per document version that has the article, newest first; versions without amended_date
@@ -103,7 +105,7 @@ class PgRepository:
             return self._search_flagged(req, exclude)
         as_of, types = self._scope(req)
         [qvec] = self.embedder.embed([req.query])
-        if st.citation_expansion:  # v2 default
+        if st.citation_expansion or st.slot_enrichment:  # v2 default (A), and/or D
             return self._search_citation(req, qvec, as_of, types, exclude)
         rows = self._top_per_source(qvec, as_of, types, exclude, req.top_k_per_source)  # v1 baseline
         evidences = [self._evidence(r) for r in rows]
@@ -139,11 +141,38 @@ class PgRepository:
             {"as_of": as_of, "q": _vector(qvec), "model": self.embedder.model, "types": types,
              "arts": articles, "excl": list(exclude)})
 
+    def _chunks_by_id(self, qvec: list[float], as_of: date, ids: Collection[str]) -> list[dict]:
+        """The given searchable chunks with their cosine score to `qvec` (D: chunks found by the slot query
+        get the ORIGINAL query's cosine, so Evidence.score keeps one meaning)."""
+        if not ids:
+            return []
+        return self._rows(f"""
+            WITH s AS ({_STATUSED})
+            SELECT {", ".join("s." + c.strip() for c in _EVIDENCE_COLS.split(","))}, s.status,
+                   1 - (e.embedding <=> %(q)s::vector) AS score
+            FROM s JOIN kb.chunk_embeddings e ON e.chunk_id = s.chunk_id AND e.model = %(model)s
+            WHERE s.status IN ('current', 'pending') AND s.chunk_id = ANY(%(ids)s::text[])""",
+            {"as_of": as_of, "q": _vector(qvec), "model": self.embedder.model, "ids": list(ids)})
+
+    def _slot_rankings(self, req: SearchRequest, as_of: date, law_types: list[str], exclude: Collection[str],
+                       depth: int) -> dict[str, list[str]]:
+        """D: slots → candidate types → statute-term query → pgvector top-`depth` per law type.
+        {source_type: [chunk_id, ...]} best first; {} when the slots map to nothing or no law type is wanted."""
+        types = search_flags.slot_candidate_types(req.slots)
+        query = search_flags.slot_query(types, search_flags.load_terms(self.settings.terms_path))
+        if not query or not law_types:
+            return {}
+        [svec] = self.embedder.embed([query])
+        out: dict[str, list[str]] = {}
+        for r in self._top_per_source(svec, as_of, law_types, exclude, depth):
+            out.setdefault(r["source_type"], []).append(r["chunk_id"])
+        return out
+
     def _search_citation(self, req: SearchRequest, qvec: list[float], as_of: date, types: list[str] | None,
                          exclude: Collection[str]) -> SearchHits:
         """A (v2 default): top-`pool` per source from pgvector; cited_articles of the top non-law hits → fetch
-        only those law/decree chunks; per source RRF(vector ranking, citation ranking). score stays cosine;
-        the fused value is returned as `rank` (ordering only)."""
+        only those law/decree chunks; per source RRF(vector ranking, citation ranking). D adds the slot-query
+        ranking for law types to the same RRF. score stays cosine; the fused value is returned as `rank`."""
         st = self.settings
         law_types = {t.value for t in LAW}
         depth = max(st.pool, req.top_k_per_source)
@@ -153,12 +182,18 @@ class PgRepository:
         for r in rows:
             vec.setdefault(r["source_type"], []).append(r["chunk_id"])
         tags = self._query_tags_from(vec, by_id, req.top_k_per_source)
-        nonlaw = [by_id[r["chunk_id"]] for r in rows if r["source_type"] not in law_types]
-        cited = search_flags.cited_article_ranking(nonlaw, st.citation_top_n)
         wanted = sorted(law_types & set(types)) if types else sorted(law_types)
+        cited: list[str] = []
+        if st.citation_expansion:
+            nonlaw = [by_id[r["chunk_id"]] for r in rows if r["source_type"] not in law_types]
+            cited = search_flags.cited_article_ranking(nonlaw, st.citation_top_n)
         if cited and wanted:
             for r in self._article_chunks(qvec, as_of, wanted, cited, exclude):
                 by_id.setdefault(r["chunk_id"], self._evidence(r))
+        slot_rank = self._slot_rankings(req, as_of, wanted, exclude, depth) if st.slot_enrichment else {}
+        new_ids = [c for ids in slot_rank.values() for c in ids if c not in by_id]
+        for r in self._chunks_by_id(qvec, as_of, new_ids):
+            by_id.setdefault(r["chunk_id"], self._evidence(r))
         order = {a: i for i, a in enumerate(cited)}
         rank: dict[str, float] = {}
         for t in {e.source_type.value for e in by_id.values()}:
@@ -168,6 +203,8 @@ class PgRepository:
                         and article_of(e.article_key) in order]
                 hits.sort(key=lambda e: (order[article_of(e.article_key)], -(e.score or 0.0), e.chunk_id))
                 rankings.append([e.chunk_id for e in hits[:depth]])
+            if t in slot_rank:
+                rankings.append(slot_rank[t][:depth])
             rank.update(search_flags.rrf(rankings, st.rrf_k))
         evidences = sorted((by_id[c] for c in rank), key=lambda e: (-rank[e.chunk_id], e.chunk_id))
         return SearchHits(query_tags=tags, candidates=evidences, rank=rank)
@@ -251,6 +288,10 @@ class PgRepository:
                 hits = [c for c in vec[t] if by_id[c].article_key and article_of(by_id[c].article_key) in order]
                 hits.sort(key=lambda c: order[article_of(by_id[c].article_key)])  # stable: vector order within 조
                 rankings[t].append(hits[:depth])
+                fused[t] = search_flags.rrf(rankings[t], st.rrf_k)
+        if st.slot_enrichment:  # D: every chunk is already in by_id (full scan) with the original-query cosine
+            for t, ids in self._slot_rankings(req, as_of, sorted(law_types & set(vec)), exclude, depth).items():
+                rankings[t].append([c for c in ids if c in by_id])
                 fused[t] = search_flags.rrf(rankings[t], st.rrf_k)
         rank = {c: s for f in fused.values() for c, s in f.items()} if st.fused else order_score
         evidences = sorted((by_id[c] for c in rank), key=lambda e: (-rank[e.chunk_id], e.chunk_id))

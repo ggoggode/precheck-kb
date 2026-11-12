@@ -6,6 +6,9 @@ A citation_expansion  top-N non-law hits → their cited_articles (조) → law/
 B term_expansion      query_tags → statute terms (data/dicts/statute_terms.yaml) appended to the query, used for
                       the law/decree rankings only (vector, and BM25 when C is on). query_tags stay the baseline ones.
 C hybrid              BM25 over kiwipiepy morphemes (in-memory, one index per source_type) + vector, fused by RRF.
+D slot_enrichment     part-2 slots → candidate processing types (slot_candidate_types) → a SECOND query made only of
+                      those types' statute terms (slot_query; the original query is not changed), embedded and run on
+                      law/decree only, fused with the normal rankings by RRF. No slots / no mapped type → no-op.
 Evidence.score is always cosine similarity to the query; the fused RRF value (Σ 1/(rrf_k + rank)) only orders
 results and is returned as SearchHits.rank. A alone runs on pgvector top-N + one extra query (no new deps).
 kiwipiepy / rank_bm25 are dev-only dependencies (requirements-dev.txt), imported only when C is on.
@@ -31,6 +34,7 @@ class SearchSettings:
     citation_expansion: bool = True    # A (v2 default)
     term_expansion: bool = False       # B
     hybrid: bool = False               # C
+    slot_enrichment: bool = False      # D
     pool: int = 50                     # per-source depth of each ranking before fusion
     citation_top_n: int = 10           # non-law hits whose cited_articles are expanded (A)
     rrf_k: int = 60
@@ -38,15 +42,16 @@ class SearchSettings:
 
     @property
     def any(self) -> bool:
-        return self.citation_expansion or self.term_expansion or self.hybrid
+        return self.citation_expansion or self.term_expansion or self.hybrid or self.slot_enrichment
 
     @property
     def fused(self) -> bool:
-        return self.citation_expansion or self.hybrid
+        return self.citation_expansion or self.hybrid or self.slot_enrichment
 
     @property
     def label(self) -> str:
-        on = [n for n, f in (("A", self.citation_expansion), ("B", self.term_expansion), ("C", self.hybrid)) if f]
+        on = [n for n, f in (("A", self.citation_expansion), ("B", self.term_expansion), ("C", self.hybrid),
+                             ("D", self.slot_enrichment)) if f]
         return "+".join(on) or "baseline"
 
     @classmethod
@@ -62,6 +67,7 @@ class SearchSettings:
         return cls(citation_expansion=flag("KB_SEARCH_CITATION_EXPANSION", default=True),
                    term_expansion=flag("KB_SEARCH_TERM_EXPANSION"),
                    hybrid=flag("KB_SEARCH_HYBRID"),
+                   slot_enrichment=flag("KB_SEARCH_SLOT_ENRICHMENT"),
                    terms_path=Path(env.get("KB_SEARCH_TERMS_PATH") or DEFAULT_TERMS_PATH))
 
 
@@ -86,6 +92,46 @@ def expand_query(query: str, tags: Sequence[str], terms: Mapping[str, Sequence[s
     for tag in tags:
         extra += [t for t in terms.get(str(tag), []) if t not in extra]
     return " ".join([query, *extra]) if extra else query
+
+
+# ---- D: slots → candidate types → statute-term query ----
+UNDETERMINED = frozenset({None, "", "unknown"})  # same meaning as kb/real/slot_glossary.UNDETERMINED
+
+
+def slot_candidate_types(slots: Mapping[str, object] | None) -> list[str]:
+    """Processing types the part-2 slots imply, first-seen order (experiment design 2026-11-12):
+    counterparty_use own_use → provide · delegated_only → entrust · undetermined + issue_type 제공/위탁 → provide, entrust;
+    issue_type 마케팅 or purpose=marketing → ad_message; issue_type 국외·AI or counterparty=foreign_vendor → cross_border;
+    storage=ai_training → provide. No slots → []."""
+    if not slots:
+        return []
+    out: list[str] = []
+
+    def add(*types: str) -> None:
+        out.extend(t for t in types if t not in out)
+    issue = set(slots.get("issue_type") or [])
+    use = slots.get("counterparty_use")
+    if use == "own_use":
+        add("provide")
+    elif use == "delegated_only":
+        add("entrust")
+    elif use in UNDETERMINED and "제공/위탁" in issue:
+        add("provide", "entrust")
+    if "마케팅" in issue or slots.get("purpose") == "marketing":
+        add("ad_message")
+    if "국외·AI" in issue or slots.get("counterparty") == "foreign_vendor":
+        add("cross_border")
+    if slots.get("storage") == "ai_training":
+        add("provide")
+    return out
+
+
+def slot_query(types: Sequence[str], terms: Mapping[str, Sequence[str]]) -> str | None:
+    """The second query: the statute terms of `types`, each once, in type order. None when nothing maps."""
+    words: list[str] = []
+    for t in types:
+        words += [w for w in terms.get(str(t), []) if w not in words]
+    return " ".join(words) or None
 
 
 def cited_article_ranking(hits: Sequence[Evidence], top_n: int) -> list[str]:

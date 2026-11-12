@@ -57,7 +57,8 @@ _META = ("text", "source_type", "source_title", "article_key", "section_path", "
 _EVIDENCE_FIELDS = set(Evidence.model_fields)
 AD_TOPIC = "광고·홍보 메시지 전송"
 AD_REASON = "질의·슬롯에 광고·홍보 메시지 전송이 있어 규칙이 추가한 쟁점이다. 영리목적 광고성 정보 전송에 해당한다."
-TAIL_COUNTERS = ("dropped_requirements", "dropped_risks", "party_overrides", "ad_guaranteed", "ad_guarantee_insufficient")
+TAIL_COUNTERS = ("dropped_requirements", "dropped_risks", "added_risks", "party_overrides", "ad_guaranteed",
+                 "ad_guarantee_insufficient")
 
 
 def _dedup(xs):
@@ -255,11 +256,14 @@ class LLMClassifier:
                 lr.party = Party(p)
                 st["party_overrides"] += 1
 
-        # d. risk factors need their slot condition
+        # d. risk factors with a slot rule: kept iff the condition holds (dropped otherwise, added by code when the
+        #    condition holds and the model left it out — v2.3 / v1.4)
         risks = [r for r in result.risk_factors
                  if r not in self.table.risk_requires_any or _matches(slots, self.table.risk_requires_any[r])]
         st["dropped_risks"] = len(result.risk_factors) - len(risks)
-        result.risk_factors = risks
+        added = [r for r, conds in self.table.risk_requires_any.items() if r not in risks and _matches(slots, conds)]
+        st["added_risks"] = len(added)
+        result.risk_factors = risks + added
 
         # e, f. strength and requirement code
         types = {v.chunk_id: SourceType(v.source_type) for v in views

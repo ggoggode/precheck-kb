@@ -9,7 +9,8 @@ from schemas import Party, ProcessingType, RiskFactor
 # v2.1: evidence aliases E1..En (citation enum per call), ad sending is always its own activity. Env selector stays v2.
 # v2.2: prompt unchanged; the requirement/risk filters moved to the shared tail, which gained the ad guarantee and the
 #       party override (classifier.LLMClassifier.finish).
-PROMPT_VERSION = "classify-v2.2"
+# v2.3: prompt unchanged; the tail adds a slot-ruled risk factor by code when its condition holds (`added_risks`).
+PROMPT_VERSION = "classify-v2.3"
 SCHEMA_NAME = "classify_v2"
 
 SYSTEM = """너는 개인정보 처리 사전 점검 도우미의 "처리 활동 정리" 단계다. 사용자 질의·슬롯과 함께 주어진 근거(법령·안내서·사례 청크)만 보고, 질의 속 개인정보 처리 활동을 빠짐없이 나열하고 활동마다 해당할 수 있는 처리 유형 후보를 적는다. 유형 확정과 분기는 다음 단계의 규칙이 슬롯 값으로 한다.

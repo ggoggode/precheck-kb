@@ -211,7 +211,7 @@ cited_ok = {a for e in evidences for a in e.cited_articles} <= set(amended_map) 
 
 ### /search
 - 응답 순서 = 검색 순위(벡터 + 인용 확장의 RRF). `score`는 질의와의 **코사인 유사도**라 순서와 다르다. 인용 확장으로 들어온 조문은 score가 낮아도 앞에 올 수 있다. **순서를 믿고 score로 재정렬하지 말 것.** score는 표시·임계값용으로만.
-- source_type마다 `top_k_per_source`개. 법령·시행령은 한 조당 최대 2청크(넘치면 다음 조로 채움). 동점은 law > decree > notice > guide > qa > 사례 순, 그다음 chunk_id.
+- source_type마다 `top_k_per_source`개. 법령·시행령은 한 조당 최대 2청크(넘치면 다음 조로 채움). 실험 플래그(`KB_SEARCH_TAG_INJECTION`, `KB_SEARCH_CORE_FIRST`, `KB_SEARCH_GUIDE_INJECTION`, `KB_SEARCH_MAX_PER_ARTICLE`, 기본 off)가 켜진 서버에서만 보장 근거가 할당량 뒤에 덧붙거나 조당 수·조 안의 항 선택이 달라진다. 동점은 law > decree > notice > guide > qa > 사례 순, 그다음 chunk_id.
 - `status`는 `as_of` 기준으로 계산한다(기본 오늘). 검색은 `current`·`pending`만 돌려준다. `pending`은 시행 전 판이다.
 - 안내서·QA의 `published_date`는 월만 알아 일이 01이다. 안내서가 전제한 법 시행일은 아직 노출하지 않는다.
 - `slots`는 2번 `Slots.model_dump()`를 그대로. `null` = 모름 = 미정이고, `"unknown"`도 같은 뜻이다.

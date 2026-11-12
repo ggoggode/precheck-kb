@@ -25,25 +25,79 @@ def test_settings_v2_default_is_citation_expansion_only():
     assert s.label == "A+C" and s.fused
 
 
-def test_settings_slot_enrichment_flag_d():
+def test_settings_slot_enrichment_flag_d_and_e_and_cap():
     s = SearchSettings.from_env({"KB_SEARCH_SLOT_ENRICHMENT": "true"})
     assert s.slot_enrichment and s.label == "A+D" and s.fused and s.any
     d_only = SearchSettings(citation_expansion=False, slot_enrichment=True)
     assert d_only.label == "D" and d_only.fused  # D fuses even without A
+    e = SearchSettings.from_env({"KB_SEARCH_TAG_INJECTION": "1", "KB_SEARCH_MAX_PER_ARTICLE": "1"})
+    assert e.tag_injection and e.max_per_article == 1 and e.label == "A+E"
+    assert SearchSettings().max_per_article is None and not SearchSettings().tag_injection
+    e2 = SearchSettings.from_env({"KB_SEARCH_CORE_FIRST": "1", "KB_SEARCH_GUIDE_INJECTION": "true"})
+    assert e2.core_first and e2.injects and not e2.tag_injection and e2.guide_injection and e2.label == "A+E2+G"
+    assert SearchSettings(core_first=True, tag_injection=True).label == "A+E2"
+    assert not SearchSettings().injects and not SearchSettings().guide_injection and not SearchSettings().core_first
 
 
-def test_slot_candidate_types_follow_the_mapping():
+def test_slot_candidate_types_follow_the_d2_mapping():
     sc = sf.slot_candidate_types
     assert sc(None) == [] and sc({}) == []
-    assert sc({"counterparty_use": "own_use"}) == ["provide"]
-    assert sc({"counterparty_use": "delegated_only"}) == ["entrust"]
-    assert sc({"counterparty_use": "unknown", "issue_type": ["제공/위탁"]}) == ["provide", "entrust"]
-    assert sc({"counterparty_use": None, "issue_type": ["제공/위탁", "마케팅"]}) == ["provide", "entrust", "ad_message"]
-    assert sc({"counterparty_use": None, "issue_type": ["마케팅"]}) == ["ad_message"]  # undetermined without 제공/위탁
-    assert sc({"purpose": "marketing"}) == ["ad_message"]
+    # D2: 제공/위탁 → provide + entrust whatever counterparty_use says (the slot value decides the branch, not retrieval)
+    for use in ("own_use", "delegated_only", "unknown", None):
+        assert sc({"counterparty_use": use, "issue_type": ["제공/위탁"]}) == ["provide", "entrust"]
+    assert sc({"counterparty_use": "own_use"}) == []  # no issue_type → nothing
+    assert sc({"issue_type": ["제공/위탁", "마케팅"]}) == ["provide", "entrust", "ad_message"]
+    assert sc({"issue_type": ["마케팅"]}) == ["ad_message"]
     assert sc({"issue_type": ["국외·AI"]}) == ["cross_border"] == sc({"counterparty": "foreign_vendor"})
-    assert sc({"storage": "ai_training", "counterparty_use": "own_use"}) == ["provide"]  # once
+    assert sc({"storage": "ai_training", "issue_type": ["제공/위탁"]}) == ["provide", "entrust"]  # provide once
     assert sc({"counterparty": "foreign_vendor", "storage": "ai_training"}) == ["cross_border", "provide"]
+    # reuse candidate: purpose marketing/analytics on our own (or unknown-origin) data → collect_use + extra_purpose
+    assert sc({"purpose": "marketing"}) == ["ad_message", "collect_use", "extra_purpose"]
+    assert sc({"purpose": "analytics", "data_origin": "our_member"}) == ["collect_use", "extra_purpose"]
+    assert sc({"purpose": "marketing", "data_origin": "third_party"}) == ["ad_message"]
+    assert not sf.reuse_candidate({"purpose": "event"}) and not sf.reuse_candidate(None)
+
+
+def test_core_articles_file_is_valid_and_covers_every_type():
+    from schemas import Party, ProcessingType
+    core = sf.load_core(sf.DEFAULT_CORE_PATH)
+    assert core.status in ("draft", "reviewed")
+    assert set(core.core) == {t.value for t in ProcessingType} == set(core.party)
+    assert set(core.party.values()) <= {p.value for p in Party}
+    for k in core.all_keys:  # article (PIPA:17, PIPA:28-8) or paragraph (PIPA:26:1) keys only
+        parts = k.split(":")
+        assert 2 <= len(parts) <= 3 and parts[0].isupper() and parts[1].replace("-", "").isdigit(), k
+    assert core.keys_for("entrust", reuse=False) == ["PIPA:26:1"]
+    assert core.keys_for("collect_use", reuse=False) == ["PIPA:15"]
+    assert core.keys_for("collect_use", reuse=True) == ["PIPA:15", "PIPA_DECREE:14-2"]
+
+
+def _law(cid, key, tags=(), parties=(), score=0.5):
+    return Evidence(chunk_id=cid, text="t", source_type="law", source_title="l", law_area="pipa", status="current",
+                    article_key=key, effective_date="2026-09-11", score=score, processing_types=list(tags),
+                    obligated_parties=list(parties))
+
+
+def test_paragraph_choice_prefers_type_then_party_then_rank_inside_an_article():
+    party = {"entrust": "entruster", "provide": "provider"}
+    p5 = _law("PIPA:26:5@v", "PIPA:26:5", ["entrust"], ["entrustee"], 0.9)
+    p1 = _law("PIPA:26:1@v", "PIPA:26:1", ["entrust"], ["entruster"], 0.7)
+    p6 = _law("PIPA:26:6@v", "PIPA:26:6", ["re_entrust"], ["entrustee"], 0.8)
+    a17 = _law("PIPA:17@v", "PIPA:17", ["provide"], ["provider"], 0.6)
+    rank = {"PIPA:26:5@v": 3.0, "PIPA:26:1@v": 1.0, "PIPA:26:6@v": 2.0, "PIPA:17@v": 2.5}
+    assert sf.paragraph_key(p1, ["entrust"], party) == (0, 1, 1) and sf.paragraph_key(p5, ["entrust"], party) == (0, 1, 0)
+    assert sf.paragraph_key(p6, ["entrust"], party) == (0, 0, 0)
+    assert sf.paragraph_key(p6, ["entrust"], party, core_keys={"PIPA:26:6"}) == (1, 0, 0)  # core key beats tags
+    out = sf.prefer_paragraphs([p5, p1, p6, a17], rank, ["provide", "entrust"], party)
+    # 26:1 takes the article's best value, 26:5 the second, 26:6 the third; PIPA:17 untouched; value set unchanged
+    assert out == {"PIPA:26:1@v": 3.0, "PIPA:26:5@v": 2.0, "PIPA:26:6@v": 1.0, "PIPA:17@v": 2.5}
+    assert sf.prefer_paragraphs([p5, p1], rank, [], party) == rank  # no candidate types → unchanged
+    assert sf.prefer_paragraphs([p5, p1], None, ["entrust"], party) == {"PIPA:26:1@v": 0.9, "PIPA:26:5@v": 0.7}
+    # several (type, party) matches inside one 조 (26:1..26:4 in the KB): the core paragraph wins the article's slot
+    p3 = _law("PIPA:26:3@v", "PIPA:26:3", ["entrust", "ad_message"], ["entruster"], 0.95)
+    out = sf.prefer_paragraphs([p5, p1, p3], {"PIPA:26:5@v": 3.0, "PIPA:26:1@v": 1.0, "PIPA:26:3@v": 2.0},
+                               ["entrust"], party, core_keys={"PIPA:26:1"})
+    assert out == {"PIPA:26:1@v": 3.0, "PIPA:26:3@v": 2.0, "PIPA:26:5@v": 1.0}
 
 
 def test_slot_query_joins_terms_once_or_none():
@@ -90,3 +144,16 @@ def test_bm25_ranks_by_term_overlap():
     assert idx.rank("고객 정보를 제3자에게 제공", "law", {"l1", "l2", "l3"})[0] == "l1"
     assert idx.rank("제3자 제공", "law", {"l2", "l3"}) == []  # l1 not allowed; others score 0
     assert idx.rank("x", "decree", {"l1"}) == []
+
+
+def test_append_reserved_skips_picked_chunks_and_articles():
+    from kb.domain import append_reserved
+
+    def law(cid, key):
+        return Evidence(chunk_id=cid, text="t", source_type="law", source_title="l", law_area="pipa", status="current",
+                        article_key=key, effective_date="2026-09-11")
+    picked = [law("PIPA:26:5@v1", "PIPA:26:5"), ev("G:1", [])]
+    reserved = [law("PIPA:26:1@v1", "PIPA:26:1"), law("PIPA:17@v1", "PIPA:17"), law("PIPA:17@v1", "PIPA:17"), law("PIPA:15@v1", "PIPA:15")]
+    out = append_reserved(picked, reserved)
+    assert [e.chunk_id for e in out] == ["PIPA:26:5@v1", "G:1", "PIPA:17@v1", "PIPA:15@v1"]
+    assert append_reserved(picked, []) == picked

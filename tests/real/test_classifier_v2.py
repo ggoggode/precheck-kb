@@ -57,7 +57,7 @@ def test_real_table_loads_and_prompt_uses_v2_schema():
     msgs, name, schema = clf.chat.calls[0]
     shown = clf.last_stats["evidences_shown"]
     assert name == "classify_v2" and schema == output_schema([f"E{i}" for i in range(1, shown + 1)])
-    assert msgs[0]["content"] == SYSTEM and PROMPT_VERSION == "classify-v2.2"
+    assert msgs[0]["content"] == SYSTEM and PROMPT_VERSION == "classify-v2.3"
     assert t.ad_guarantee and "마케팅" in t.ad_guarantee.issue_type_any and "광고 문자" in t.ad_guarantee.query_contains_any
     assert "vendor_training_use" not in SYSTEM and "foreign_vendor" in SYSTEM
     assert "[ad_message] 활동 하나로 따로" in SYSTEM and "근거 id(E1, E2, …)로만 인용" in SYSTEM
@@ -212,3 +212,14 @@ def test_table_validation(tmp_path, patch, msg):
     p.write_text(yaml.safe_dump(patch, allow_unicode=True), encoding="utf-8")
     with pytest.raises(ValueError, match=msg):
         classify_rules.load(p)
+
+
+def test_tail_adds_slot_ruled_risk_by_code():
+    o = out([act(["provide", "entrust"], slot="counterparty_use")], risks=["minor"])
+    clf, r = run(o, ids=(LAW17, LAW26), counterparty_use="own_use")
+    assert r.risk_factors == ["minor", "recipient_own_purpose"] and clf.last_stats["added_risks"] == 1
+    clf, r = run(o, ids=(LAW17, LAW26), counterparty_use="unknown")
+    assert r.risk_factors == ["minor"] and clf.last_stats["added_risks"] == 0
+    o = out([act(["provide", "entrust"], slot="counterparty_use")], risks=["recipient_own_purpose"])
+    clf, r = run(o, ids=(LAW17, LAW26), counterparty_use="own_use")
+    assert r.risk_factors == ["recipient_own_purpose"] and clf.last_stats["added_risks"] == 0  # already there → not twice

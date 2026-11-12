@@ -168,6 +168,13 @@ def test_eval_e2e_labels_and_coverage():
     cov = e2e.coverage(evs, ["PIPA:17", "PIPA:26", "NETWORK_ACT:50"])
     assert cov["coverage"] == round(2 / 3, 3) and cov["missing"] == ["NETWORK_ACT:50"]
     assert cov["gold_ranks"] == {"PIPA:17": 2, "PIPA:26": 1, "NETWORK_ACT:50": None}
+    assert cov["chunk_coverage"] is None and cov["chunk_found"] == []
+    # paragraph level: the exact article_key must be present (26:1 yes, 26:5 no); article level unchanged
+    cov = e2e.coverage(evs, ["PIPA:26"], chunk_keys=["PIPA:26:1", "PIPA:26:5", "PIPA:17"])
+    assert cov["coverage"] == 1.0 and cov["chunk_coverage"] == round(2 / 3, 3) and cov["chunk_missing"] == ["PIPA:26:5"]
+    summ = e2e.coverage_summary({"a": {**cov, "n": 5, "extra": 1}, "b": {**cov, "coverage": 0.5, "chunk_coverage": None, "n": 3, "extra": 0}})
+    assert summ == {"coverage_mean": 0.75, "items_full_coverage": 1, "chunk_coverage_mean": 0.667,
+                    "evidences_per_request": 4.0, "extra_per_request": 0.5}
 
 
 def test_cached_chat_offline_miss_exits_without_call(tmp_path, monkeypatch):
@@ -250,3 +257,21 @@ def test_summarize_stability_across_runs():
     assert s["runs"] == 2 and s["items_pass_all_runs"] == 1 and s["branch_consistency"] == 0.5
     assert s["per_item"]["a"] == {"pass_rate": 0.5, "branch_consistent": False}
     assert s["table_unmatched"] == 4 and s["decided_by_rule"] == 4
+
+
+def test_eval_e2e_rel_accepts_relative_and_outside_paths():
+    from pathlib import Path
+    assert e2e.rel(Path("data/eval/results/x.json")) == "data/eval/results/x.json"
+    assert e2e.rel(e2e.ROOT / "data/eval/results/x.json") == "data/eval/results/x.json"
+    assert e2e.rel(Path("/tmp/x.json")) == "/tmp/x.json"
+
+
+def test_eval_e2e_variant_label():
+    p = e2e.build_parser()
+    assert e2e.variant_label(p.parse_args([])) == "k3"
+    assert e2e.variant_label(p.parse_args(["--k", "5", "--max-per-article", "1", "--slot-enrichment", "--tag-injection"])) \
+        == "k5+cap1+D2+E"
+    assert e2e.variant_label(p.parse_args(["--k", "5", "--max-per-article", "1", "--core-first", "--guide-injection"])) \
+        == "k5+cap1+E2+G"
+    assert e2e.variant_label(p.parse_args(["--tag-injection", "--core-first"])) == "k3+E2"  # E2 implies E
+    assert ev.settings_for("A+E").tag_injection and ev.select_for("v2.1-cap1") == {"max_per_article": 1}

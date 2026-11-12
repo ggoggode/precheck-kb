@@ -48,7 +48,8 @@ text_only:
     type: re_entrust
     query_contains_any: [재위탁, 다시 위탁, 다시 맡, 재수탁, 하위 수탁, 하위 위탁]
 
-# 위험 요인: 슬롯 조건이 맞을 때만 남김(아니면 버림, dropped_risks).
+# 위험 요인 슬롯 규칙(공통 꼬리 단계): 조건이 맞을 때만 남기고(아니면 버림, dropped_risks), 조건이 맞는데 모델이 안 냈으면
+# 코드가 추가(added_risks, classify-v2.3 / v1.4).
 risk_requires_any:
   recipient_own_purpose: {counterparty_use: [own_use], storage: [ai_training]}
 

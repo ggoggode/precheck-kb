@@ -77,6 +77,23 @@ def article_of(article_key: str) -> str:
     return ":".join(article_key.split(":")[:2])
 
 
+def append_reserved(picked: list[Evidence], reserved: Iterable[Evidence]) -> list[Evidence]:
+    """실험 플래그 E(SearchHits.reserved): 할당량으로 고른 목록 뒤에 보장 근거를 덧붙인다. 이미 고른 청크, 또는 같은 조
+    (article_key → 조)가 이미 있으면 건너뛴다. reserved가 비면 그대로(계약 기본 동작)."""
+    ids = {e.chunk_id for e in picked}
+    articles = {article_of(e.article_key) for e in picked if e.article_key}
+    out = list(picked)
+    for e in reserved:
+        a = article_of(e.article_key) if e.article_key else None
+        if e.chunk_id in ids or (a and a in articles):
+            continue
+        out.append(e)
+        ids.add(e.chunk_id)
+        if a:
+            articles.add(a)
+    return out
+
+
 # ---- classify ----
 def no_evidence_result(topic: str) -> ClassifyResult:
     return ClassifyResult(

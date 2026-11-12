@@ -21,6 +21,7 @@ history: one entry per document version that has the article, newest first; vers
   are skipped (HistoryEntry.amended_date is required).
 """
 from collections.abc import Collection, Iterable
+from dataclasses import replace
 from datetime import date
 
 from kb.domain import LAW, article_of
@@ -101,15 +102,165 @@ class PgRepository:
 
     def search(self, req: SearchRequest, exclude: Collection[str] = ()) -> SearchHits:
         st = self.settings
-        if st.term_expansion or st.hybrid:  # experiment path (full scan), any combination incl. A
-            return self._search_flagged(req, exclude)
         as_of, types = self._scope(req)
         [qvec] = self.embedder.embed([req.query])
-        if st.citation_expansion or st.slot_enrichment:  # v2 default (A), and/or D
-            return self._search_citation(req, qvec, as_of, types, exclude)
-        rows = self._top_per_source(qvec, as_of, types, exclude, req.top_k_per_source)  # v1 baseline
-        evidences = [self._evidence(r) for r in rows]
-        return SearchHits(query_tags=self._query_tags(evidences), candidates=evidences)
+        if st.term_expansion or st.hybrid:  # experiment path (full scan), any combination incl. A
+            hits = self._search_flagged(req, qvec, exclude)
+        elif st.citation_expansion or st.slot_enrichment:  # v2 default (A), and/or D
+            hits = self._search_citation(req, qvec, as_of, types, exclude)
+        else:
+            rows = self._top_per_source(qvec, as_of, types, exclude, req.top_k_per_source)  # v1 baseline
+            evidences = [self._evidence(r) for r in rows]
+            hits = SearchHits(query_tags=self._query_tags(evidences), candidates=evidences)
+        if st.injects or st.guide_injection or st.max_per_article is not None:  # experiment knobs read by service.search
+            law_types = {t.value for t in LAW}
+            wanted = sorted(law_types & set(types)) if types else sorted(law_types)
+            ctypes = search_flags.slot_candidate_types(req.slots)
+            core = search_flags.load_core(st.core_path)
+            core_keys = self._core_keys(req, ctypes, core)
+            reserved = self._tag_injection(req, qvec, as_of, wanted, exclude, ctypes, core, core_keys) if st.injects else []
+            if st.guide_injection and (not types or "guide" in types):
+                reserved += self._guide_injection(qvec, as_of, exclude, ctypes)
+            candidates, rank = hits.candidates, hits.rank
+            if st.core_first:  # a core paragraph whose 조 is already a candidate competes for that 조's slot
+                candidates, rank = self._merge_core(candidates, rank, reserved)
+            if st.max_per_article is not None and ctypes:  # paragraph choice inside each 조 (cap1)
+                rank = search_flags.prefer_paragraphs(candidates, rank, ctypes, core.party, core_keys)
+            hits = replace(hits, candidates=candidates, rank=rank, reserved=reserved, max_per_article=st.max_per_article)
+        return hits
+
+    @staticmethod
+    def _core_keys(req: SearchRequest, ctypes: list[str], core: search_flags.CoreArticles) -> set[str]:
+        reuse = search_flags.reuse_candidate(req.slots)
+        return {k for t in ctypes for k in core.keys_for(t, reuse)}
+
+    @staticmethod
+    def _merge_core(candidates: list[Evidence], rank: dict[str, float] | None,
+                    reserved: list[Evidence]) -> tuple[list[Evidence], dict[str, float] | None]:
+        """E2: an injected law/decree chunk whose 조 is already among the candidates but which is not itself one
+        joins the candidates with that 조's best rank value (prefer_paragraphs then decides the paragraph).
+        Articles absent from the candidates stay reserved (appended after the quota)."""
+        ids = {e.chunk_id for e in candidates}
+        best: dict[str, float] = {}
+        for e in candidates:
+            if e.article_key and e.source_type.value in ("law", "decree"):
+                v = rank.get(e.chunk_id, e.score or 0.0) if rank is not None else (e.score or 0.0)
+                a = article_of(e.article_key)
+                best[a] = max(best.get(a, v), v)
+        out, new_rank = list(candidates), dict(rank) if rank is not None else None
+        for e in reserved:
+            a = article_of(e.article_key) if e.article_key else None
+            if a in best and e.chunk_id not in ids and e.source_type.value in ("law", "decree"):
+                out.append(e)
+                ids.add(e.chunk_id)
+                if new_rank is not None:
+                    new_rank[e.chunk_id] = best[a]
+        return out, new_rank
+
+    def _tag_injection(self, req: SearchRequest, qvec: list[float], as_of: date, law_types: list[str],
+                       exclude: Collection[str], ctypes: list[str], core: search_flags.CoreArticles,
+                       core_keys: Collection[str] = ()) -> list[Evidence]:
+        """E / E2: for each slot candidate type, up to TAG_INJECT_ARTICLES law/decree articles, one chunk each:
+        E2 first the type's core keys (core.yaml; a paragraph key = that chunk, an article key = the chunk chosen by
+        paragraph preference, then cosine), then (E and E2) the best-cosine articles whose chunks carry the type's
+        tag. Type order, then article order; a chunk or article appears once."""
+        if not law_types or not ctypes:
+            return []
+        st = self.settings
+        reuse = search_flags.reuse_candidate(req.slots)
+        out: list[Evidence] = []
+        seen_articles: set[str] = set()
+
+        def pick(rows: list[dict], ptypes: list[str]) -> Evidence | None:
+            """One chunk of one article: paragraph preference for `ptypes`, then cosine, then chunk_id."""
+            evs = [self._evidence(r) for r in rows]
+            if not evs:
+                return None
+            return max(evs, key=lambda e: (search_flags.paragraph_key(e, ptypes, core.party, core_keys), e.score or 0.0,
+                                           e.chunk_id))
+
+        for t in ctypes:
+            n = 0
+            if st.core_first:
+                for key in core.keys_for(t, reuse):
+                    a = article_of(key)
+                    if a in seen_articles:
+                        continue
+                    chunk = pick(self._key_rows(qvec, as_of, law_types, key, exclude), [t])
+                    if chunk is None:
+                        continue
+                    seen_articles.add(a)
+                    out.append(chunk)
+                    n += 1
+            if n >= search_flags.TAG_INJECT_ARTICLES:
+                continue
+            by_article: dict[str, list[dict]] = {}
+            for r in self._tagged_rows(qvec, as_of, law_types, t, exclude):  # cosine order → article order
+                if r["article_key"]:
+                    by_article.setdefault(article_of(r["article_key"]), []).append(r)
+            for a, rows in by_article.items():
+                if a in seen_articles:
+                    continue
+                chunk = pick(rows, [t])
+                seen_articles.add(a)
+                out.append(chunk)
+                n += 1
+                if n >= search_flags.TAG_INJECT_ARTICLES:
+                    break
+        return out
+
+    def _tagged_rows(self, qvec: list[float], as_of: date, types: list[str], tag: str, exclude: Collection[str]) -> list[dict]:
+        """Searchable chunks of `types` tagged with `tag` (processing_types), cosine to the query, best first."""
+        return self._rows(f"""
+            WITH s AS ({_STATUSED})
+            SELECT {", ".join("s." + c.strip() for c in _EVIDENCE_COLS.split(","))}, s.status,
+                   1 - (e.embedding <=> %(q)s::vector) AS score
+            FROM s JOIN kb.chunk_embeddings e ON e.chunk_id = s.chunk_id AND e.model = %(model)s
+            WHERE s.status IN ('current', 'pending') AND s.source_type = ANY(%(types)s::text[])
+              AND s.processing_types @> %(tag)s::text[]
+              AND NOT (s.chunk_id = ANY(%(excl)s::text[]))
+            ORDER BY score DESC, s.chunk_id""",
+            {"as_of": as_of, "q": _vector(qvec), "model": self.embedder.model, "types": types,
+             "tag": [tag], "excl": list(exclude)})
+
+    def _key_rows(self, qvec: list[float], as_of: date, types: list[str], key: str, exclude: Collection[str]) -> list[dict]:
+        """Searchable law/decree chunks of an article or paragraph key: article key → every chunk of that 조,
+        paragraph key → that chunk. With cosine to the query."""
+        return self._rows(f"""
+            WITH s AS ({_STATUSED})
+            SELECT {", ".join("s." + c.strip() for c in _EVIDENCE_COLS.split(","))}, s.status,
+                   1 - (e.embedding <=> %(q)s::vector) AS score
+            FROM s JOIN kb.chunk_embeddings e ON e.chunk_id = s.chunk_id AND e.model = %(model)s
+            WHERE s.status IN ('current', 'pending') AND s.source_type = ANY(%(types)s::text[])
+              AND (s.article_key = %(key)s
+                   OR split_part(s.article_key, ':', 1) || ':' || split_part(s.article_key, ':', 2) = %(key)s)
+              AND NOT (s.chunk_id = ANY(%(excl)s::text[]))""",
+            {"as_of": as_of, "q": _vector(qvec), "model": self.embedder.model, "types": types,
+             "key": key, "excl": list(exclude)})
+
+    def _guide_injection(self, qvec: list[float], as_of: date, exclude: Collection[str], ctypes: list[str]) -> list[Evidence]:
+        """G: per candidate type the best-cosine GUIDE chunk tagged with that type; types without one are skipped."""
+        out: list[Evidence] = []
+        for t in ctypes:
+            rows = self._tagged_rows(qvec, as_of, ["guide"], t, exclude)
+            if rows and rows[0]["chunk_id"] not in {e.chunk_id for e in out}:
+                out.append(self._evidence(rows[0]))
+        return out
+
+    def tagged_guide_counts(self) -> dict[str, int]:
+        """Guide chunks per processing_types tag (report for G: types with 0 are skipped by the injection)."""
+        rows = self._rows("""SELECT t, count(*) AS n FROM kb.chunks, unnest(processing_types) t
+                             WHERE source_type = 'guide' GROUP BY t ORDER BY t""", ())
+        return {r["t"]: r["n"] for r in rows}
+
+    def missing_core_keys(self) -> list[str]:
+        """core.yaml keys (article or paragraph) with no law/decree chunk in the KB (any status)."""
+        core = search_flags.load_core(self.settings.core_path)
+        rows = self._rows("""SELECT DISTINCT article_key FROM kb.chunks
+                             WHERE source_type IN ('law', 'decree') AND article_key IS NOT NULL""", ())
+        keys = {r["article_key"] for r in rows}
+        articles = {article_of(k) for k in keys}
+        return [k for k in core.all_keys if k not in keys and k not in articles]
 
     def _top_per_source(self, qvec: list[float], as_of: date, types: list[str] | None, exclude: Collection[str],
                         k: int) -> list[dict]:
@@ -248,11 +399,10 @@ class PgRepository:
             self._bm25 = search_flags.Bm25Index((r["chunk_id"], r["source_type"], r["embed_text"]) for r in rows)
         return self._bm25
 
-    def _search_flagged(self, req: SearchRequest, exclude: Collection[str]) -> SearchHits:
+    def _search_flagged(self, req: SearchRequest, qvec: list[float], exclude: Collection[str]) -> SearchHits:
         st = self.settings
         as_of, types = self._scope(req)
         law_types = {t.value for t in LAW}
-        [qvec] = self.embedder.embed([req.query])
         rows = self._scored(qvec, as_of, types, exclude)
         by_id = {r["chunk_id"]: self._evidence(r) for r in rows}
         vec: dict[str, list[str]] = {}

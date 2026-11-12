@@ -314,7 +314,7 @@ def test_classifier_mode_unknown_fails(fresh_deps):
 
 def test_prompt_v11_has_glossary_and_party_tags():
     from kb.real import slot_glossary
-    assert "classify-v1.3" == __import__("kb.real.classify_prompt", fromlist=["x"]).PROMPT_VERSION
+    assert "classify-v1.4" == __import__("kb.real.classify_prompt", fromlist=["x"]).PROMPT_VERSION
     assert slot_glossary.render() in SYSTEM and "{SLOT_GLOSSARY}" not in SYSTEM
     assert "ad_message 쟁점 하나로 따로" in SYSTEM and "근거 id(E1, E2, …)로만 인용" in SYSTEM  # ads own issue; aliases
     for key in ("counterparty_use", "counterparty", "storage", "purpose", "data_items", "data_origin"):
@@ -327,3 +327,13 @@ def test_prompt_v11_has_glossary_and_party_tags():
     chat = FakeChat(out())  # request field wins
     LLMClassifier(chat, FixtureRepository()).classify(req(ids=(LAW26,), obligated_parties=["all"]))
     assert "의무 주체 태그: all" in chat.calls[0][1]["content"]
+
+
+def test_tail_adds_slot_ruled_risk_by_code_for_v1():
+    o = out([issue(None, [LAW17, LAW26], branches=BRANCHES)], risks=["minor"])
+    clf, r = run(o, req({"counterparty_use": "own_use"}))
+    assert r.risk_factors == ["minor", "recipient_own_purpose"] and clf.last_stats["added_risks"] == 1
+    clf, r = run(o, req({"storage": "ai_training"}))
+    assert "recipient_own_purpose" in r.risk_factors and clf.last_stats["added_risks"] == 1
+    clf, r = run(o, req({"counterparty_use": "delegated_only"}))
+    assert r.risk_factors == ["minor"] and clf.last_stats["added_risks"] == 0

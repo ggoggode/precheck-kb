@@ -44,7 +44,7 @@ CACHE = RESULTS / "query_embeddings.json"
 EXPERIMENTS = ROOT / "docs/human/experiments.md"
 SMOKE_ID = "SMOKE:001"
 EVAL_TYPES = (SourceType.law, SourceType.decree)
-FLAGS = {"A": "citation_expansion", "B": "term_expansion", "C": "hybrid", "D": "slot_enrichment"}
+FLAGS = {"A": "citation_expansion", "B": "term_expansion", "C": "hybrid", "D": "slot_enrichment", "E": "tag_injection"}
 DEFAULT_RUNS = ("baseline", "A", "B", "C", "A+B", "A+B+C")
 
 
@@ -88,6 +88,7 @@ _A = {"citation_expansion": True, "term_expansion": False, "hybrid": False}
 VERSIONS: dict[str, tuple[dict, dict]] = {
     "v2-default": (_A, LEGACY_SELECT),  # v2 as adopted 2026-11-11
     "v2.1": (_A, {}),                   # v2 + per-조 cap (current contract)
+    "v2.1-cap1": (_A, {"max_per_article": 1}),  # experiment cap1 (2026-11-12 retrieval fix): one chunk per 조
 }
 # v2-diverse / v2-cap-only / v2-interleave-only rows in experiments.md came from a reverted interleave option.
 

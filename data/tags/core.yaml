@@ -1,0 +1,30 @@
+# 처리 유형별 핵심 조(core) — 검색 플래그 E2(KB_SEARCH_CORE_FIRST)가 슬롯 후보 유형마다 먼저 넣는 조·항.
+# 사람 검토 파일. status: draft(초안, 2026-11-12) → 검토 후 reviewed 로 바꾼다.
+# 키: 조 키(PIPA:17 — 그 조의 청크 중 "항 선택 규칙"으로 하나) 또는 항 키(PIPA:26:1 — 그 항 청크).
+# 항 선택 규칙(cap1·주입 조 공통): 후보 유형 태그 일치 → 아래 party 태그 일치 → 순위(코사인/융합).
+# KB 확인(2026-11-12): PIPA:17·15·NETWORK_ACT:50·PIPA_DECREE:14-2 = 조 단위 청크 1개, PIPA:26·18·28-8 = 항 단위 청크
+# (28-8:1~6, 18:1~5). PIPA:15:3은 별도 청크가 아님(15조 청크 하나에 포함) → 적지 않음. 없는 키는 e2e가 core_missing 으로 보고.
+status: draft
+
+core:
+  provide: [PIPA:17]
+  entrust: [PIPA:26:1]          # 위탁자 의무(문서·공개·교육·감독). 26:5(수탁자)가 아니라 1항
+  re_entrust: [PIPA:26:6]       # 수탁자의 재위탁 — 위탁자 동의
+  cross_border: [PIPA:28-8:1]   # 검토 요청: 지시는 28-8(조)였으나 28-8은 항 청크뿐이고 1~6항 태그가 모두 같아 항 선택 규칙으로는 못 가림 → 1항(국외 이전 요건·동의)
+  ad_message: [NETWORK_ACT:50]
+  extra_purpose: [PIPA:18:2]    # 검토 요청: 지시는 18(조)였으나 같은 이유로 2항(목적 외 이용·제공 가능 사유)
+  collect_use: [PIPA:15]
+
+# 재이용 후보(purpose ∈ {marketing, analytics} 이고 data_origin ≠ third_party)가 켜졌을 때만 더 넣는 조
+reuse_extra:
+  collect_use: [PIPA_DECREE:14-2]   # 추가 이용·제공의 기준(15조 3항·17조 4항 위임). 태그 없음 → core로만 들어옴
+
+# 유형별 의무 주체(항 선택 규칙 2단계). 조문의 obligated_parties 태그와 비교
+party:
+  provide: provider
+  entrust: entruster
+  re_entrust: entrustee
+  cross_border: provider
+  ad_message: all
+  extra_purpose: provider
+  collect_use: provider

@@ -1,5 +1,6 @@
 """LLM classifier v2: the LLM lists activities + candidate types; the decision table decides (kb/real/classify_rules.yaml).
 
+Evidence aliasing (E1..En, citation enum per call, aliases mapped back first) is inherited from LLMClassifier.
 Post-processing, in order (all deterministic):
   1. parse; each activity validated alone (candidate types ∈ enum, non-empty; deciding_slot ∈ slot glossary | null)
   2. per activity:
@@ -12,7 +13,8 @@ Post-processing, in order (all deterministic):
      d. ≥2 left → rule with the same candidate set: by deciding_slot, else the only rule whose slot is determined,
         else the only rule. Determined slot value in map (and not always_branch) → that type; otherwise type=null +
         branches over the map. decided_by=rule. No rule → insufficient(no_evidence, topic=activity), table_unmatched
-  3. same-type issues merge (citations union)
+  3. merge: same-type issues; type=null branch issues that the same rule or guard produced (citations union, first
+     reason kept; merged_branch_issues). Strength is recomputed from the union in step 7
   4. LLM insufficient topics that mention a branch slot key or the rule's topic_keywords are removed
   5. legal requirements dropped when their cited chunks carry processing_types tags and none is an issue or branch type
   6. risk factors kept only if the table's risk_requires_any condition holds (dropped_risks)
@@ -23,8 +25,8 @@ from dataclasses import dataclass
 
 from kb.real import classify_rules, slot_glossary
 from kb.real.classifier import LLMClassifier, _dedup, _nonempty
-from kb.real.classify_prompt import EvidenceView
-from kb.real.classify_prompt_v2 import OUTPUT_SCHEMA, PROMPT_VERSION, SCHEMA_NAME, SYSTEM
+from kb.real.classify_prompt import EvidenceView, alias_map
+from kb.real.classify_prompt_v2 import PROMPT_VERSION, SCHEMA_NAME, SYSTEM, output_schema
 from schemas import (
     Branch,
     ClassifyRequest,
@@ -35,7 +37,6 @@ from schemas import (
     Insufficient,
     InsufficientReason,
     Issue,
-    LegalRequirement,
     ProcessingType,
     RiskFactor,
 )
@@ -50,28 +51,29 @@ class Activity:
     reason: str
 
 
-def _activity(d: dict) -> Activity:
-    cands = _dedup(ProcessingType(t) for t in d["candidate_types"])
-    if not cands:
-        raise ValueError("no candidate types")
-    slot = d.get("deciding_slot")
-    if slot is not None and slot not in slot_glossary.all_branch_slots():
-        raise ValueError(f"unknown deciding_slot {slot}")
-    return Activity(str(d["activity"]).strip(), cands, slot,
-                    _dedup(str(c) for c in d.get("cited_chunk_ids") or []), str(d["reason"]).strip())
-
-
 def _matches(slots: dict, conds: dict[str, frozenset[str]]) -> bool:
     return any(slots.get(k) in vals for k, vals in conds.items())
 
 
 class LLMClassifierV2(LLMClassifier):
     prompt_version = PROMPT_VERSION
-    system, schema_name, output_schema = SYSTEM, SCHEMA_NAME, OUTPUT_SCHEMA
+    system, schema_name = SYSTEM, SCHEMA_NAME
 
     def __init__(self, chat, repo, table: classify_rules.RuleTable | None = None):
         super().__init__(chat, repo)
         self.table = table or classify_rules.load()
+
+    def output_schema(self, views: list[EvidenceView]) -> dict:
+        return output_schema(list(alias_map(views)))
+
+    def _activity(self, d: dict) -> Activity:
+        cands = _dedup(ProcessingType(t) for t in d["candidate_types"])
+        if not cands:
+            raise ValueError("no candidate types")
+        slot = d.get("deciding_slot")
+        if slot is not None and slot not in slot_glossary.all_branch_slots():
+            raise ValueError(f"unknown deciding_slot {slot}")
+        return Activity(str(d["activity"]).strip(), cands, slot, self.cites(d), str(d["reason"]).strip())
 
     def _issue_of(self, a: Activity, type_, decided_by: DecidedBy, branches=()) -> Issue:
         return Issue(type=type_, reason=a.reason or a.activity, decided_by=decided_by, cited_chunk_ids=list(a.cited),
@@ -81,17 +83,17 @@ class LLMClassifierV2(LLMClassifier):
         st = self.last_stats
         st.setdefault("dropped", {})
         for k in ("decided_by_rule", "table_unmatched", "guard_dropped", "single_candidate_on_unknown_slot",
-                  "dropped_requirements", "dropped_risks", "dropped_topics"):
+                  "dropped_requirements", "dropped_risks", "dropped_topics", "merged_branch_issues"):
             st[k] = 0
+        self._aliases = alias_map(views)
         slots = dict(req.slots)
-        acts = self._valid("activities", raw.get("activities"), _activity)
+        acts = self._valid("activities", raw.get("activities"), self._activity)
         risks = _dedup(self._valid("risk_factors", raw.get("risk_factors"), RiskFactor))
-        reqs = self._valid("legal_requirements", raw.get("legal_requirements"), lambda d: LegalRequirement(
-            party=d["party"], code=d.get("code"), text=str(d["text"]).strip(),
-            cited_chunk_ids=_dedup(str(c) for c in d.get("cited_chunk_ids") or [])))
+        reqs = self._valid("legal_requirements", raw.get("legal_requirements"), self._requirement)
         topics = self._valid("insufficient_topics", raw.get("insufficient_topics"), _nonempty)
 
-        issues: list[Issue] = []
+        # (issue, origin): origin = the rule/guard id that produced a type=null branch issue, else None
+        issues: list[tuple[Issue, str | None]] = []
         insufficient: list[Insufficient] = []
         branch_keywords: set[str] = set()
         rule_types = {t for r in self.table.rules for t in r.candidates}
@@ -101,7 +103,7 @@ class LLMClassifierV2(LLMClassifier):
                 if t.type in cands:
                     cands.remove(t.type)
                     if any(p in req.query for p in t.query_contains_any):
-                        issues.append(self._issue_of(a, t.type, DecidedBy.llm))
+                        issues.append((self._issue_of(a, t.type, DecidedBy.llm), None))
                     else:
                         st["guard_dropped"] += 1
             for g in self.table.guards:
@@ -114,11 +116,11 @@ class LLMClassifierV2(LLMClassifier):
                 elif not g.keep_if_any:
                     cands += hit  # drop-only guard that did not fire: candidates stay
                 elif _matches(slots, g.keep_if_any):
-                    issues += [self._issue_of(a, t, DecidedBy.rule) for t in hit]
+                    issues += [(self._issue_of(a, t, DecidedBy.rule), None) for t in hit]
                 elif g.branch_slot and not slot_glossary.is_determined(slots, g.branch_slot):
-                    issues += [self._issue_of(a, None, DecidedBy.rule,
-                                              [Branch.model_validate({"if": {g.branch_slot: g.branch_value}, "type": t})])
-                               for t in hit]
+                    issues += [(self._issue_of(a, None, DecidedBy.rule,
+                                               [Branch.model_validate({"if": {g.branch_slot: g.branch_value}, "type": t})]),
+                                f"guard:{g.id}:{t.value}") for t in hit]
                     branch_keywords.add(g.branch_slot)
                 else:
                     st["guard_dropped"] += len(hit)
@@ -127,7 +129,7 @@ class LLMClassifierV2(LLMClassifier):
                 if len(a.candidates) == 1 and a.deciding_slot and t in rule_types \
                         and not slot_glossary.is_determined(slots, a.deciding_slot):
                     st["single_candidate_on_unknown_slot"] += 1
-                issues.append(self._issue_of(a, t, DecidedBy.llm))
+                issues.append((self._issue_of(a, t, DecidedBy.llm), None))
             elif len(cands) >= 2:
                 rule = self._pick_rule(frozenset(cands), a.deciding_slot, slots)
                 if rule is None:
@@ -136,21 +138,31 @@ class LLMClassifierV2(LLMClassifier):
                     continue
                 value = slots.get(rule.slot)
                 if not rule.always_branch and slot_glossary.is_determined(slots, rule.slot) and value in rule.map:
-                    issues.append(self._issue_of(a, rule.map[value], DecidedBy.rule))
+                    issues.append((self._issue_of(a, rule.map[value], DecidedBy.rule), None))
                 else:
-                    issues.append(self._issue_of(a, None, DecidedBy.rule, [
-                        Branch.model_validate({"if": {rule.slot: v}, "type": t}) for v, t in rule.map.items()]))
+                    issues.append((self._issue_of(a, None, DecidedBy.rule, [
+                        Branch.model_validate({"if": {rule.slot: v}, "type": t}) for v, t in rule.map.items()]),
+                        f"rule:{rule.id}"))
                     branch_keywords |= {rule.slot, *rule.topic_keywords}
 
         merged: list[Issue] = []
-        for issue in issues:
-            same = next((m for m in merged if issue.type is not None and m.type == issue.type), None)
+        origins: dict[int, str | None] = {}  # id(issue) → origin, for the branch merge
+        for issue, origin in issues:
+            if issue.type is not None:
+                same = next((m for m in merged if m.type == issue.type), None)
+            elif origin is not None:
+                same = next((m for m in merged if m.type is None and origins.get(id(m)) == origin), None)
+                if same:
+                    st["merged_branch_issues"] += 1
+            else:
+                same = None
             if same:
                 same.cited_chunk_ids = _dedup(same.cited_chunk_ids + issue.cited_chunk_ids)
                 if issue.decided_by == DecidedBy.rule:
                     same.decided_by = DecidedBy.rule
             else:
                 merged.append(issue)
+                origins[id(issue)] = origin
         st["decided_by_rule"] = sum(i.decided_by == DecidedBy.rule for i in merged)
 
         kept_topics = [t for t in topics if not any(k in t for k in branch_keywords)]

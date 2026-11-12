@@ -1,7 +1,11 @@
-"""Prompt template and strict JSON schema for the LLM classifier (classify v1.1).
+"""Prompt template and strict JSON schema for the LLM classifier (classify v1.x: the LLM decides types and branches).
 
-Changing SYSTEM, the evidence format or OUTPUT_SCHEMA changes every request body, so cached eval responses
+Changing SYSTEM, the evidence format or the output schema changes every request body, so cached eval responses
 no longer match (new paid calls). Bump PROMPT_VERSION when you do.
+
+Evidence aliasing (v1.2): the prompt shows evidences as E1..En and never the chunk_ids; `output_schema(aliases)`
+restricts every `cited_chunk_ids` item to an enum of the aliases shown (built per call), and the classifier maps
+aliases back to chunk_ids before post-processing. The contract citation filter stays as the safety net.
 """
 import json
 from dataclasses import dataclass, field
@@ -10,8 +14,8 @@ from kb.real import slot_glossary
 from schemas import Party, ProcessingType, RiskFactor
 
 # v1.1: slot glossary, decision table, worked branch example, "every activity", party default from chunk tags.
-# The output schema is unchanged (SCHEMA_NAME stays classify_v1).
-PROMPT_VERSION = "classify-v1.1"
+# v1.2: evidence aliases E1..En (citation enum per call), ad sending is always its own issue. Env selector stays v1.1.
+PROMPT_VERSION = "classify-v1.2"
 SCHEMA_NAME = "classify_v1"
 MAX_EVIDENCE_CHARS = 2000  # per evidence; KB chunks are ≤ ~1,900 chars
 
@@ -19,7 +23,7 @@ SYSTEM = """너는 개인정보 처리 사전 점검 도우미의 "처리 유형
 
 절대 규칙
 - 가능/불가, 적법/위법, 허용/금지 같은 최종 판단을 하지 않는다. 그 판단은 다른 단계가 한다. reason에도 쓰지 않는다.
-- 근거 목록에 있는 chunk_id만 인용한다. 목록에 없는 id를 만들지 않는다. 모든 쟁점은 그 판정을 뒷받침하는 chunk_id를 1개 이상 인용한다.
+- 근거는 목록의 근거 id(E1, E2, …)로만 인용한다. 목록에 없는 id를 만들지 않는다. 모든 쟁점은 그 판정을 뒷받침하는 근거 id를 1개 이상 인용한다.
 - 근거에 없는 법 내용을 지어내지 않는다. 근거로 판정할 수 없는 쟁점은 issues에 넣지 말고 insufficient_topics에 한 문장으로 적는다.
 
 처리 유형(type)
@@ -34,6 +38,7 @@ SYSTEM = """너는 개인정보 처리 사전 점검 도우미의 "처리 유형
 쟁점 만들기
 - 질의에 나온 개인정보 처리 활동(수집, 이용, 다른 회사로 이전, 위탁, 재위탁, 국외 이전, 광고 전송 등)을 빠짐없이 각각 쟁점으로 만든다. 질문이 그중 하나만 묻더라도 나머지 활동도 쟁점으로 쓴다.
 - 쟁점 하나 = 활동 하나. 같은 활동을 두 번 쓰지 않는다.
+- 광고·홍보 메시지(문자, 메일, 앱 푸시 등)를 보내는 활동은 항상 ad_message 쟁점 하나로 따로 만든다. 보유한 개인정보를 광고·마케팅에 다시 이용하는 쟁점(수집 목적과의 관계)과 합치지 않는다 — 둘 다 있으면 쟁점은 두 개다.
 
 슬롯(2번 파트 슬롯 명세)
 {SLOT_GLOSSARY}
@@ -51,11 +56,12 @@ SYSTEM = """너는 개인정보 처리 사전 점검 도우미의 "처리 유형
 - 가르는 슬롯 값을 알면 그 값의 type을 확정하고 branches는 빈 목록.
 
 예시(형식 참고용, 실제 근거 id는 입력 목록에서 고른다)
-질의: "온라인 강의 수강 신청자 명단을 받아 제휴 출판사에 넘기려 한다." 슬롯: {"counterparty": "domestic_vendor", "counterparty_use": null}
+질의: "온라인 강의 수강 신청자 명단을 받아 제휴 출판사에 넘기고, 신청자에게 신간 홍보 문자를 보내려 한다." 슬롯: {"counterparty": "domestic_vendor", "counterparty_use": null}
 issues: [
- {"type": "collect_use", "reason": "수강 신청 때 신청자 명단을 수집해 강의 운영에 이용한다.", "cited_chunk_ids": ["<수집·이용 근거 id>"], "branches": []},
- {"type": null, "reason": "출판사가 명단을 자기 목적으로 쓰는지, 우리 업무만 대신하는지에 따라 제3자 제공과 처리위탁이 갈린다.", "cited_chunk_ids": ["<제공 근거 id>", "<위탁 근거 id>"],
-  "branches": [{"slot": "counterparty_use", "value": "own_use", "type": "provide"}, {"slot": "counterparty_use", "value": "delegated_only", "type": "entrust"}]}
+ {"type": "collect_use", "reason": "수강 신청 때 신청자 명단을 수집해 강의 운영에 이용한다.", "cited_chunk_ids": ["E1"], "branches": []},
+ {"type": null, "reason": "출판사가 명단을 자기 목적으로 쓰는지, 우리 업무만 대신하는지에 따라 제3자 제공과 처리위탁이 갈린다.", "cited_chunk_ids": ["E2", "E3"],
+  "branches": [{"slot": "counterparty_use", "value": "own_use", "type": "provide"}, {"slot": "counterparty_use", "value": "delegated_only", "type": "entrust"}]},
+ {"type": "ad_message", "reason": "신청자에게 신간 홍보 문자를 보내는 것은 영리목적 광고성 정보 전송이다.", "cited_chunk_ids": ["E4"], "branches": []}
 ]
 
 위험 요인(risk_factors): 질의·슬롯의 사실이 뒷받침할 때만. 처리 유형 값은 넣지 않는다.
@@ -91,10 +97,20 @@ class EvidenceView:
     labels: dict = field(default_factory=dict)  # part 2's extra fields (binding label etc.), passed through
 
 
+def alias(i: int) -> str:
+    """Prompt id of the i-th (1-based) evidence shown."""
+    return f"E{i}"
+
+
+def alias_map(evidences: list[EvidenceView]) -> dict[str, str]:
+    """alias → chunk_id for the evidences in prompt order."""
+    return {alias(i): e.chunk_id for i, e in enumerate(evidences, 1)}
+
+
 def render_evidence(i: int, e: EvidenceView) -> str:
     head = " · ".join(x for x in (e.source_type, e.source_title, e.article_key, e.section_path,
                                    e.status and f"status={e.status}") if x)
-    lines = [f"[{i}] chunk_id: {e.chunk_id}", f"출처: {head}"]
+    lines = [f"[{alias(i)}]", f"출처: {head}"]  # the chunk_id is never shown: citations use the alias
     if e.obligated_parties:
         lines.append("의무 주체 태그: " + ", ".join(e.obligated_parties))
     if e.labels:
@@ -121,25 +137,31 @@ def _obj(props: dict) -> dict:
     return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
-_IDS = {"type": "array", "items": {"type": "string"}}
+def _ids(aliases: list[str]) -> dict:
+    """cited_chunk_ids schema: only the aliases shown in this prompt are valid items."""
+    return {"type": "array", "items": {"type": "string", "enum": list(aliases)}}
 
-OUTPUT_SCHEMA: dict = _obj({
-    "issues": {"type": "array", "items": _obj({
-        "type": {"anyOf": [{"type": "string", "enum": _enum(ProcessingType)}, {"type": "null"}]},
-        "reason": {"type": "string"},
-        "cited_chunk_ids": _IDS,
-        "branches": {"type": "array", "items": _obj({
-            "slot": {"type": "string"},
-            "value": {"type": "string"},
-            "type": {"type": "string", "enum": _enum(ProcessingType)},
+
+def output_schema(aliases: list[str]) -> dict:
+    """Strict schema for one call; `aliases` = the evidence ids shown in the prompt (never empty)."""
+    ids = _ids(aliases)
+    return _obj({
+        "issues": {"type": "array", "items": _obj({
+            "type": {"anyOf": [{"type": "string", "enum": _enum(ProcessingType)}, {"type": "null"}]},
+            "reason": {"type": "string"},
+            "cited_chunk_ids": ids,
+            "branches": {"type": "array", "items": _obj({
+                "slot": {"type": "string"},
+                "value": {"type": "string"},
+                "type": {"type": "string", "enum": _enum(ProcessingType)},
+            })},
         })},
-    })},
-    "risk_factors": {"type": "array", "items": {"type": "string", "enum": _enum(RiskFactor)}},
-    "legal_requirements": {"type": "array", "items": _obj({
-        "party": {"type": "string", "enum": _enum(Party)},
-        "code": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-        "text": {"type": "string"},
-        "cited_chunk_ids": _IDS,
-    })},
-    "insufficient_topics": {"type": "array", "items": {"type": "string"}},
-})
+        "risk_factors": {"type": "array", "items": {"type": "string", "enum": _enum(RiskFactor)}},
+        "legal_requirements": {"type": "array", "items": _obj({
+            "party": {"type": "string", "enum": _enum(Party)},
+            "code": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "text": {"type": "string"},
+            "cited_chunk_ids": ids,
+        })},
+        "insufficient_topics": {"type": "array", "items": {"type": "string"}},
+    })

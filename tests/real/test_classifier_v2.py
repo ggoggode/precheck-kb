@@ -9,7 +9,7 @@ from kb.dummy.repository import FixtureRepository
 from kb.ports import ChatResult
 from kb.real import classify_rules
 from kb.real.classifier_v2 import LLMClassifierV2
-from kb.real.classify_prompt_v2 import OUTPUT_SCHEMA, SYSTEM
+from kb.real.classify_prompt_v2 import PROMPT_VERSION, SYSTEM, output_schema
 from schemas import ClassifyRequest
 
 LAW17, LAW26, LAW15 = "PIPA:17:1@v2023-09-15", "PIPA:26:1@v2023-09-15", "PIPA:15:1@v2023-09-15"
@@ -54,9 +54,39 @@ def test_real_table_loads_and_prompt_uses_v2_schema():
     t = classify_rules.load()
     assert {r.id for r in t.rules} == {"transfer", "vendor_training", "reuse"}
     clf, _ = run(out())
-    _, name, schema = clf.chat.calls[0]
-    assert name == "classify_v2" and schema is OUTPUT_SCHEMA and clf.chat.calls[0][0][0]["content"] == SYSTEM
+    msgs, name, schema = clf.chat.calls[0]
+    shown = clf.last_stats["evidences_shown"]
+    assert name == "classify_v2" and schema == output_schema([f"E{i}" for i in range(1, shown + 1)])
+    assert msgs[0]["content"] == SYSTEM and PROMPT_VERSION == "classify-v2.1"
     assert "vendor_training_use" not in SYSTEM and "foreign_vendor" in SYSTEM
+    assert "[ad_message] 활동 하나로 따로" in SYSTEM and "근거 id(E1, E2, …)로만 인용" in SYSTEM
+    assert LAW17 not in msgs[1]["content"] and "[E1]" in msgs[1]["content"]
+
+
+def test_aliases_mapped_back_before_the_table():
+    o = out([act(["provide", "entrust"], cites=("E2", "E3"), slot="counterparty_use")],
+            reqs=[{"party": "entruster", "code": "PIPA:26", "text": "문서", "cited_chunk_ids": ["E3"]}])
+    _, r = run(o, ids=(LAW15, LAW17, LAW26), counterparty_use="delegated_only")
+    [i] = r.issues
+    assert i.type == "entrust" and i.cited_chunk_ids == [LAW17, LAW26] and i.evidence_strength == "moderate"
+    assert r.legal_requirements[0].cited_chunk_ids == [LAW26] and r.legal_requirements[0].code == "PIPA:26"
+
+
+def test_branch_issues_from_the_same_rule_merge():
+    o = out([act(["provide", "entrust"], cites=(LAW17,), slot="counterparty_use", activity="맡긴다", reason="첫 이유"),
+             act(["entrust", "provide"], cites=(LAW26, GUIDE), slot="counterparty_use", activity="넘긴다", reason="둘째"),
+             act(["collect_use", "extra_purpose"], cites=(LAW15,), slot="purpose_relation")])
+    clf, r = run(o, counterparty_use="unknown")
+    assert len(r.issues) == 2 and clf.last_stats["merged_branch_issues"] == 1
+    transfer = next(i for i in r.issues if "counterparty_use" in i.branches[0].if_)
+    assert transfer.reason == "첫 이유" and transfer.cited_chunk_ids == [LAW17, LAW26, GUIDE]
+    assert transfer.evidence_strength == "strong" and transfer.decided_by == "rule"  # strength from the union
+    assert branches(transfer) == [("counterparty_use", "delegated_only", "entrust"), ("counterparty_use", "own_use", "provide")]
+    # different rules never merge; guard branches merge by guard
+    o = out([act(["cross_border"], cites=(LAW26,), activity="국외 서버"), act(["cross_border"], cites=(LAW17,), activity="국외 업체")])
+    clf, r = run(o, counterparty="domestic_vendor", storage="unknown")
+    [i] = r.issues
+    assert i.type is None and i.cited_chunk_ids == [LAW26, LAW17] and clf.last_stats["merged_branch_issues"] == 1
 
 
 @pytest.mark.parametrize("value,expect_type", [("own_use", "provide"), ("delegated_only", "entrust")])

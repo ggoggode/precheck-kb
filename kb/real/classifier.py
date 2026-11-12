@@ -1,11 +1,15 @@
-"""LLM classifier (classify v1): one chat call with a strict JSON schema, then deterministic post-processing.
+"""LLM classifier (classify v1.x): one chat call with a strict JSON schema, then deterministic post-processing.
 
 classify() returns the pre-verification result (port contract); kb.service then applies the contract rules
 (domain.verify_citations → citation_not_in_evidence, domain.recompute_strength).
+Evidences are shown to the model as aliases E1..En (never chunk_ids); the output schema is built per call so that
+`cited_chunk_ids` items can only be those aliases, and post-processing maps them back to chunk_ids first. No evidence
+with text → no call: insufficient_evidence (nothing could be cited).
 Post-processing here, in order:
   1. parse JSON; each element validated against the schemas enums on its own — an invalid element is dropped
      (counted in `last_stats`), never the whole answer. Unparseable output → LLMError (502).
-  2. issues: decided_by=llm, cited ids deduplicated, branches {slot, value, type} → Branch {"if": {slot: value}}.
+  2. issues: decided_by=llm, cited aliases → chunk_ids (unknown alias kept as is → contract filter), deduplicated,
+     branches {slot, value, type} → Branch {"if": {slot: value}}.
      domain.resolve_branches: a known slot resolves type=null issues (decided_by stays llm in v1, counted in
      last_stats["branch_resolved_by_code"]); typed issues drop branches.
      type=null with no branches → insufficient(no_evidence, topic=reason). Issues with the same type merge.
@@ -20,7 +24,7 @@ from pydantic import ValidationError
 
 from kb import domain
 from kb.ports import ChatModel, EvidenceRepository
-from kb.real.classify_prompt import OUTPUT_SCHEMA, PROMPT_VERSION, SCHEMA_NAME, EvidenceView, build_messages
+from kb.real.classify_prompt import PROMPT_VERSION, SCHEMA_NAME, EvidenceView, alias_map, build_messages, output_schema
 from kb.real.llm import LLMError
 from schemas import (
     Branch,
@@ -55,15 +59,16 @@ def _nonempty(t) -> str:
 
 
 class LLMClassifier:
-    """classify-v1.1: the LLM outputs types and branches; code validates and resolves known slots."""
+    """classify-v1.x: the LLM outputs types and branches; code validates and resolves known slots."""
 
     prompt_version = PROMPT_VERSION
     system: str | None = None  # None → classify_prompt.SYSTEM
-    schema_name, output_schema = SCHEMA_NAME, OUTPUT_SCHEMA
+    schema_name = SCHEMA_NAME
 
     def __init__(self, chat: ChatModel, repo: EvidenceRepository):
         self.chat, self.repo = chat, repo
         self.last_stats: dict = {}  # per call: dropped elements, evidences without text, usage (eval reads it)
+        self._aliases: dict[str, str] = {}  # alias → chunk_id of the current call
 
     # ---- prompt input ----
     def evidence_views(self, req: ClassifyRequest) -> list[EvidenceView]:
@@ -99,21 +104,30 @@ class LLMClassifier:
     def messages(self, req: ClassifyRequest) -> list[dict[str, str]]:
         return build_messages(req.query, req.slots, self.evidence_views(req), self.system)
 
+    def output_schema(self, views: list[EvidenceView]) -> dict:
+        """Per-call strict schema: citations may only be the aliases shown for `views`."""
+        return output_schema(list(alias_map(views)))
+
     # ---- port ----
     def classify(self, req: ClassifyRequest) -> ClassifyResult:
         views = self.evidence_views(req)
+        shown = len({e.chunk_id for e in req.evidences_with_labels})
+        self.last_stats = {"evidences_shown": len(views), "evidences_without_text": shown - len(views),
+                           "dropped": {}, "usage": {}, "model": None, "content": None}
+        if not views:  # nothing the model could cite: no call
+            return ClassifyResult(status=ClassifyStatus.insufficient_evidence,
+                                  insufficient=[Insufficient(topic=self.no_evidence_topic(req),
+                                                             reason=InsufficientReason.no_evidence)])
         res = self.chat.complete(build_messages(req.query, req.slots, views, self.system),
-                                 self.schema_name, self.output_schema)
+                                 self.schema_name, self.output_schema(views))
         try:
             raw = json.loads(res.content)
         except json.JSONDecodeError as e:
             raise LLMError(f"classifier output is not JSON: {e}") from e
         if not isinstance(raw, dict):
             raise LLMError("classifier output is not a JSON object")
-        self.last_stats = {"evidences_shown": len(views),
-                           "evidences_without_text": len({e.chunk_id for e in req.evidences_with_labels}) - len(views),
-                           "dropped": {}, "usage": res.usage, "model": res.model,
-                           "content": res.content}  # raw model JSON (eval re-postprocessing; not logged)
+        self.last_stats.update(usage=res.usage, model=res.model,
+                               content=res.content)  # raw model JSON (eval re-postprocessing; not logged)
         return self.postprocess(raw, req, views)
 
     def no_evidence_topic(self, req: ClassifyRequest) -> str:
@@ -132,25 +146,32 @@ class LLMClassifier:
                 self.last_stats.setdefault("dropped", {})[kind] = self.last_stats["dropped"].get(kind, 0) + 1
         return out
 
-    @staticmethod
-    def _issue(d: dict) -> Issue:
+    def cites(self, d: dict) -> list[str]:
+        """Model citations → chunk_ids: aliases are mapped; anything else is kept as is (unknown alias or a raw
+        chunk_id) and left to the contract citation filter."""
+        return _dedup(self._aliases.get(str(c), str(c)) for c in d.get("cited_chunk_ids") or [])
+
+    def _issue(self, d: dict) -> Issue:
         return Issue(
             type=ProcessingType(d["type"]) if d.get("type") is not None else None,
             reason=str(d["reason"]).strip(),
             decided_by=DecidedBy.llm,
-            cited_chunk_ids=_dedup(str(c) for c in d.get("cited_chunk_ids") or []),
+            cited_chunk_ids=self.cites(d),
             evidence_strength=EvidenceStrength.weak,  # set in step 3
             branches=[Branch.model_validate({"if": {str(b["slot"]): str(b["value"])}, "type": b["type"]})
                       for b in d.get("branches") or []],
         )
 
+    def _requirement(self, d: dict) -> LegalRequirement:
+        return LegalRequirement(party=d["party"], code=d.get("code"), text=str(d["text"]).strip(),
+                                cited_chunk_ids=self.cites(d))
+
     def postprocess(self, raw: dict, req: ClassifyRequest, views: list[EvidenceView]) -> ClassifyResult:
         self.last_stats.setdefault("dropped", {})
+        self._aliases = alias_map(views)
         issues = self._valid("issues", raw.get("issues"), self._issue)
         risks = _dedup(self._valid("risk_factors", raw.get("risk_factors"), RiskFactor))
-        reqs = self._valid("legal_requirements", raw.get("legal_requirements"), lambda d: LegalRequirement(
-            party=d["party"], code=d.get("code"), text=str(d["text"]).strip(),
-            cited_chunk_ids=_dedup(str(c) for c in d.get("cited_chunk_ids") or [])))
+        reqs = self._valid("legal_requirements", raw.get("legal_requirements"), self._requirement)
         topics = self._valid("insufficient_topics", raw.get("insufficient_topics"), _nonempty)
 
         result = ClassifyResult(status=ClassifyStatus.ok, issues=issues, risk_factors=risks, legal_requirements=reqs)

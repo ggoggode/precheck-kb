@@ -10,7 +10,7 @@ from kb import deps, service
 from kb.dummy.repository import FixtureRepository
 from kb.ports import ChatModel, ChatResult
 from kb.real.classifier import LLMClassifier
-from kb.real.classify_prompt import OUTPUT_SCHEMA, SYSTEM
+from kb.real.classify_prompt import SYSTEM, output_schema
 from kb.real.llm import LLMError, OpenAIChat
 from schemas import ClassifyRequest
 
@@ -26,6 +26,7 @@ class FakeChat:
 
     def complete(self, messages, schema_name, schema):
         self.calls.append(messages)
+        self.schemas = getattr(self, "schemas", []) + [schema]
         content = self.out if isinstance(self.out, str) else json.dumps(self.out, ensure_ascii=False)
         return ChatResult(content=content, model=self.model, usage={"prompt_tokens": 10, "completion_tokens": 5})
 
@@ -65,7 +66,11 @@ def test_implements_port_and_schema_is_strict():
         elif isinstance(node, list):
             for v in node:
                 walk(v)
-    walk(OUTPUT_SCHEMA)
+    schema = output_schema(["E1", "E2"])
+    walk(schema)
+    assert schema["properties"]["issues"]["items"]["properties"]["cited_chunk_ids"]["items"] == \
+        {"type": "string", "enum": ["E1", "E2"]}
+    assert schema["properties"]["legal_requirements"]["items"]["properties"]["cited_chunk_ids"]["items"]["enum"] == ["E1", "E2"]
 
 
 def test_prompt_takes_text_from_kb_when_request_has_none_and_skips_unknown_ids():
@@ -76,9 +81,37 @@ def test_prompt_takes_text_from_kb_when_request_has_none_and_skips_unknown_ids()
     assert system == {"role": "system", "content": SYSTEM}
     text = FixtureRepository().get_chunk(LAW17).text
     assert text in user["content"] and "NOPE:1" not in user["content"]
-    assert user["content"].count(f"chunk_id: {LAW17}") == 1
+    assert LAW17 not in user["content"] and user["content"].count("[E1]") == 1  # aliases only, no chunk_id
     assert '라벨: {"label": "binding"}' in user["content"]
     assert clf.last_stats["evidences_shown"] == 1 and clf.last_stats["evidences_without_text"] == 1
+    assert chat.schemas[0] == output_schema(["E1"])  # citation enum = the aliases shown in this call
+
+
+def test_aliases_map_back_to_chunk_ids_in_prompt_order():
+    o = out([issue("provide", ["E2", "E5", "E2"]), issue("collect_use", ["E1"])],
+            reqs=[{"party": "provider", "code": "PIPA:17", "text": "동의", "cited_chunk_ids": ["E2"]}])
+    chat = FakeChat(o)
+    clf = LLMClassifier(chat, FixtureRepository())
+    r = service.classify(req(), clf, FixtureRepository())  # ids = LAW15, LAW17, LAW26, GUIDE, PREC → E1..E5
+    assert chat.schemas[0] == output_schema(["E1", "E2", "E3", "E4", "E5"])
+    assert [(i.type, i.cited_chunk_ids) for i in r.issues] == [("provide", [LAW17, PREC]), ("collect_use", [LAW15])]
+    assert r.issues[0].evidence_strength == "strong"  # law + case, from the mapped ids
+    assert r.legal_requirements[0].cited_chunk_ids == [LAW17] and r.legal_requirements[0].code == "PIPA:17"
+
+
+def test_unknown_alias_is_left_to_the_contract_filter():
+    _, r = run(out([issue("provide", ["E9"], reason="제공"), issue("collect_use", ["E1"])]), req())
+    assert [i.type for i in r.issues] == ["collect_use"]
+    assert [(x.topic, x.reason) for x in r.insufficient] == [("제공", "citation_not_in_evidence")]
+
+
+def test_no_evidence_with_text_means_no_call():
+    chat = FakeChat(out([issue("provide", ["E1"])]))
+    clf = LLMClassifier(chat, FixtureRepository())
+    r = service.classify(req(ids=("NOPE:1", "NOPE:2")), clf, FixtureRepository())
+    assert chat.calls == [] and r.status == "insufficient_evidence"
+    assert [(x.topic, x.reason) for x in r.insufficient] == [("경품 응모자 정보를 제휴사에 넘겨도 되나", "no_evidence")]
+    assert clf.last_stats["evidences_shown"] == 0 and clf.last_stats["evidences_without_text"] == 2
 
 
 def test_request_text_wins_over_kb():
@@ -233,8 +266,9 @@ def test_classifier_mode_unknown_fails(fresh_deps):
 
 def test_prompt_v11_has_glossary_and_party_tags():
     from kb.real import slot_glossary
-    assert "classify-v1.1" == __import__("kb.real.classify_prompt", fromlist=["x"]).PROMPT_VERSION
+    assert "classify-v1.2" == __import__("kb.real.classify_prompt", fromlist=["x"]).PROMPT_VERSION
     assert slot_glossary.render() in SYSTEM and "{SLOT_GLOSSARY}" not in SYSTEM
+    assert "ad_message 쟁점 하나로 따로" in SYSTEM and "근거 id(E1, E2, …)로만 인용" in SYSTEM  # ads own issue; aliases
     for key in ("counterparty_use", "counterparty", "storage", "purpose", "data_items", "data_origin"):
         assert key in slot_glossary.SLOT_VALUES and "unknown" in slot_glossary.SLOT_VALUES[key]
     for gone in ("vendor_training_use", "server_location", "subprocessor"):  # provisional keys replaced

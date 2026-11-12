@@ -15,7 +15,8 @@ so the prompt is identical across runs. Metrics per item (vs `expect`):
   insufficient  len(result.insufficient) · resolved_by_code: branches the code resolved from a known slot
   tokens, latency_ms (API call time, recorded when the response was cached), cost_usd (PRICES, list price)
   decided_by_rule (issues), table_unmatched, single_candidate_on_unknown_slot, guard_dropped, dropped_requirements,
-  dropped_risks, dropped_topics (v2 post-processing counters; v1.1 → 0)
+  dropped_risks, dropped_topics, merged_branch_issues (v2 post-processing counters; v1.x → 0)
+  oob_cite is measured after alias → chunk_id mapping (classify-v1.2/v2.1: the schema only allows shown aliases)
 Stability (--runs N, use with --no-cache): per item pass rate over runs and branch consistency (all runs produce the
 same resolved types and the same branches).
 pass = type_acc_core, forbidden, branch_ok, risk, status, req_recall == 1, oob_cite == 0.
@@ -173,7 +174,7 @@ def score(expect: dict, result, raw, input_ids: set[str]) -> dict:
 
 
 COUNTERS = ("table_unmatched", "single_candidate_on_unknown_slot", "guard_dropped", "dropped_requirements",
-            "dropped_risks", "dropped_topics")
+            "dropped_risks", "dropped_topics", "merged_branch_issues")
 
 
 def signature(result) -> list:
@@ -234,7 +235,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--show-prompt", action="store_true", help="print the first item's messages; no call")
     ap.add_argument("--only", help="run one gold id")
     ap.add_argument("--version", choices=("v2", "v1.1"), default="v2", help="classifier version")
-    ap.add_argument("--label", help="run label in the results file name (default: classify-<version>)")
+    ap.add_argument("--label", help="run label in the results file name (default: the classifier's PROMPT_VERSION)")
     ap.add_argument("--no-cache", action="store_true", help="call the API every time; never read/write the cache")
     ap.add_argument("--runs", type=int, default=1, help="repeat every item N times (stability; use with --no-cache)")
     return ap
@@ -251,8 +252,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.no_cache and not args.online:
         ap.error("--no-cache makes paid calls: add --online")
-    label = args.label or f"classify-{args.version}"
     cls = LLMClassifierV2 if args.version == "v2" else LLMClassifier
+    label = args.label or cls.prompt_version  # e.g. classify-v2.1 (the env selector v2|v1.1 names the family)
     load_dotenv(ROOT / ".env", override=False)
     model = classify_model() if not args.show_prompt else os.environ.get("CLASSIFY_MODEL") or "(unset)"
     gold = [json.loads(ln) for ln in GOLD.read_text(encoding="utf-8").splitlines() if ln.strip()]
@@ -268,8 +269,9 @@ def main(argv: list[str] | None = None) -> int:
         msgs = clf.messages(reqs[0])
         for m in msgs:
             print(f"----- {m['role']} ({len(m['content'])} chars)\n{m['content']}")
-        print(f"----- schema {clf.schema_name} ({len(json.dumps(clf.output_schema))} chars)\n"
-              + json.dumps(clf.output_schema, ensure_ascii=False, indent=1))
+        schema = clf.output_schema(clf.evidence_views(reqs[0]))  # per call: citation enum = aliases shown
+        print(f"----- schema {clf.schema_name} ({len(json.dumps(schema))} chars)\n"
+              + json.dumps(schema, ensure_ascii=False, indent=1))
         return 0
     for g in gold:
         missing = [c for c in g["evidence_ids"] if repo.get_chunk(c) is None]

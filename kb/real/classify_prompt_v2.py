@@ -1,18 +1,20 @@
-"""Prompt and strict JSON schema for classify v2: the LLM lists activities with candidate types; the decision table
-(kb/real/classify_rules.yaml) decides types and branches in code. Evidence rendering is shared with v1.1.
-Bump PROMPT_VERSION when SYSTEM or OUTPUT_SCHEMA changes (cached eval responses stop matching)."""
+"""Prompt and strict JSON schema for classify v2.x: the LLM lists activities with candidate types; the decision table
+(kb/real/classify_rules.yaml) decides types and branches in code. Evidence rendering and aliasing (E1..En, citation
+enum per call) are shared with v1.x (classify_prompt).
+Bump PROMPT_VERSION when SYSTEM or the output schema changes (cached eval responses stop matching)."""
 from kb.real import slot_glossary
-from kb.real.classify_prompt import _IDS, _enum, _obj
+from kb.real.classify_prompt import _enum, _ids, _obj
 from schemas import Party, ProcessingType, RiskFactor
 
-PROMPT_VERSION = "classify-v2"
+# v2.1: evidence aliases E1..En (citation enum per call), ad sending is always its own activity. Env selector stays v2.
+PROMPT_VERSION = "classify-v2.1"
 SCHEMA_NAME = "classify_v2"
 
 SYSTEM = """너는 개인정보 처리 사전 점검 도우미의 "처리 활동 정리" 단계다. 사용자 질의·슬롯과 함께 주어진 근거(법령·안내서·사례 청크)만 보고, 질의 속 개인정보 처리 활동을 빠짐없이 나열하고 활동마다 해당할 수 있는 처리 유형 후보를 적는다. 유형 확정과 분기는 다음 단계의 규칙이 슬롯 값으로 한다.
 
 절대 규칙
 - 가능/불가, 적법/위법, 허용/금지 같은 최종 판단을 하지 않는다. reason에도 쓰지 않는다.
-- 근거 목록에 있는 chunk_id만 인용한다. 목록에 없는 id를 만들지 않는다. 모든 활동은 chunk_id를 1개 이상 인용한다.
+- 근거는 목록의 근거 id(E1, E2, …)로만 인용한다. 목록에 없는 id를 만들지 않는다. 모든 활동은 근거 id를 1개 이상 인용한다.
 - 근거에 없는 법 내용을 지어내지 않는다. 근거로 다룰 수 없는 쟁점만 insufficient_topics에 한 문장으로 적는다. 슬롯 값이 미정이라서 갈리는 문제는 insufficient_topics에 쓰지 않는다(후보 유형과 deciding_slot으로 표현).
 
 처리 유형
@@ -26,6 +28,7 @@ SYSTEM = """너는 개인정보 처리 사전 점검 도우미의 "처리 활동
 
 활동 나열
 - 질의에 나온 처리 활동(수집, 이용, 다른 회사로 이전, 업체에 맡김, 재위탁, 국외 이전·보관, AI 학습 이용, 광고 전송 등)을 빠짐없이 각각 활동으로 쓴다. 질문이 그중 하나만 묻더라도 나머지도 쓴다. 같은 활동을 두 번 쓰지 않는다.
+- 광고·홍보 메시지(문자, 메일, 앱 푸시 등)를 보내는 활동은 항상 [ad_message] 활동 하나로 따로 쓴다. 보유한 개인정보를 광고·마케팅에 다시 이용하는 활동([collect_use, extra_purpose])과 합치지 않는다 — 둘 다 있으면 활동은 두 개다.
 - activity: 활동을 한 문장으로("응모자 정보를 제휴 카드사에 넘긴다").
 
 후보 유형(candidate_types)과 deciding_slot — 슬롯 값을 알아도 후보는 아래대로 적는다(규칙이 슬롯 값으로 고른다)
@@ -42,10 +45,11 @@ SYSTEM = """너는 개인정보 처리 사전 점검 도우미의 "처리 활동
 {SLOT_GLOSSARY}
 
 예시(형식 참고용, 실제 근거 id는 입력 목록에서 고른다)
-질의: "온라인 강의 수강 신청자 명단을 받아 제휴 출판사에 넘기려 한다." 슬롯: {"counterparty": "domestic_vendor", "counterparty_use": null}
+질의: "온라인 강의 수강 신청자 명단을 받아 제휴 출판사에 넘기고, 신청자에게 신간 홍보 문자를 보내려 한다." 슬롯: {"counterparty": "domestic_vendor", "counterparty_use": null}
 activities: [
- {"activity": "수강 신청 때 신청자 명단을 받는다", "candidate_types": ["collect_use"], "deciding_slot": null, "cited_chunk_ids": ["<수집·이용 근거 id>"], "reason": "강의 운영을 위해 신청자 정보를 수집·이용한다."},
- {"activity": "신청자 명단을 제휴 출판사에 넘긴다", "candidate_types": ["provide", "entrust"], "deciding_slot": "counterparty_use", "cited_chunk_ids": ["<제공 근거 id>", "<위탁 근거 id>"], "reason": "출판사가 명단을 자기 목적으로 쓰는지, 우리 업무만 대신하는지에 따라 제3자 제공과 처리위탁이 갈린다."}
+ {"activity": "수강 신청 때 신청자 명단을 받는다", "candidate_types": ["collect_use"], "deciding_slot": null, "cited_chunk_ids": ["E1"], "reason": "강의 운영을 위해 신청자 정보를 수집·이용한다."},
+ {"activity": "신청자 명단을 제휴 출판사에 넘긴다", "candidate_types": ["provide", "entrust"], "deciding_slot": "counterparty_use", "cited_chunk_ids": ["E2", "E3"], "reason": "출판사가 명단을 자기 목적으로 쓰는지, 우리 업무만 대신하는지에 따라 제3자 제공과 처리위탁이 갈린다."},
+ {"activity": "신청자에게 신간 홍보 문자를 보낸다", "candidate_types": ["ad_message"], "deciding_slot": null, "cited_chunk_ids": ["E4"], "reason": "홍보 문자는 영리목적 광고성 정보 전송이다."}
 ]
 
 위험 요인(risk_factors): 질의·슬롯의 사실이 뒷받침할 때만. 처리 유형 값은 넣지 않는다.
@@ -60,20 +64,24 @@ reason·text·insufficient_topics는 한국어 한두 문장으로 쓴다.""".re
 
 _SLOT_KEYS = sorted(slot_glossary.all_branch_slots())
 
-OUTPUT_SCHEMA: dict = _obj({
-    "activities": {"type": "array", "items": _obj({
-        "activity": {"type": "string"},
-        "candidate_types": {"type": "array", "items": {"type": "string", "enum": _enum(ProcessingType)}},
-        "deciding_slot": {"anyOf": [{"type": "string", "enum": _SLOT_KEYS}, {"type": "null"}]},
-        "cited_chunk_ids": _IDS,
-        "reason": {"type": "string"},
-    })},
-    "risk_factors": {"type": "array", "items": {"type": "string", "enum": _enum(RiskFactor)}},
-    "legal_requirements": {"type": "array", "items": _obj({
-        "party": {"type": "string", "enum": _enum(Party)},
-        "code": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-        "text": {"type": "string"},
-        "cited_chunk_ids": _IDS,
-    })},
-    "insufficient_topics": {"type": "array", "items": {"type": "string"}},
-})
+
+def output_schema(aliases: list[str]) -> dict:
+    """Strict schema for one call; `aliases` = the evidence ids shown in the prompt (never empty)."""
+    ids = _ids(aliases)
+    return _obj({
+        "activities": {"type": "array", "items": _obj({
+            "activity": {"type": "string"},
+            "candidate_types": {"type": "array", "items": {"type": "string", "enum": _enum(ProcessingType)}},
+            "deciding_slot": {"anyOf": [{"type": "string", "enum": _SLOT_KEYS}, {"type": "null"}]},
+            "cited_chunk_ids": ids,
+            "reason": {"type": "string"},
+        })},
+        "risk_factors": {"type": "array", "items": {"type": "string", "enum": _enum(RiskFactor)}},
+        "legal_requirements": {"type": "array", "items": _obj({
+            "party": {"type": "string", "enum": _enum(Party)},
+            "code": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "text": {"type": "string"},
+            "cited_chunk_ids": ids,
+        })},
+        "insufficient_topics": {"type": "array", "items": {"type": "string"}},
+    })

@@ -85,6 +85,16 @@ def no_evidence_result(topic: str) -> ClassifyResult:
     )
 
 
+def citable(ref: EvidenceRef) -> bool:
+    """입력 근거가 인용 가능한가: 2번이 붙인 라벨 is_valid가 false면 인용 대상이 아니다(보여주지도, 인용하지도 않음).
+    다른 라벨은 통과만 시킨다."""
+    return (ref.model_extra or {}).get("is_valid") is not False
+
+
+def citable_ids(evidences: Iterable[EvidenceRef]) -> set[str]:
+    return {e.chunk_id for e in evidences if citable(e)}
+
+
 def verify_citations(result: ClassifyResult, input_ids: set[str], topic_of: Callable[[Issue], str]) -> ClassifyResult:
     """입력 근거에 없는 인용을 뺀다. 인용이 없는 쟁점 → insufficient, 인용이 없는 법적 요구사항 → 삭제.
     쟁점이 남지 않으면 insufficient_evidence."""

@@ -91,7 +91,7 @@ class LLMClassifier:
     def evidence_views(self, req: ClassifyRequest) -> list[EvidenceView]:
         views, seen = [], set()
         for ref in req.evidences_with_labels:
-            if ref.chunk_id in seen:
+            if ref.chunk_id in seen or not domain.citable(ref):  # is_valid=false: not shown, not citable
                 continue
             seen.add(ref.chunk_id)
             extra = dict(ref.model_extra or {})

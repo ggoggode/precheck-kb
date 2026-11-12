@@ -1,4 +1,5 @@
-"""precheck-kb API. KB_MODE=real(기본 사용 경로): Postgres + pgvector 검색, 판정·적재 job은 아직 고정 예시.
+"""precheck-kb API. KB_MODE=real(기본 사용 경로): Postgres + pgvector 검색. 판정은 CLASSIFIER_MODE=llm이면 LLM
+(CLASSIFY_VERSION=v2 기본), 아니면 고정 예시. 적재 job은 아직 고정 예시. 연동 규칙: INTEGRATION.md, 스냅샷: openapi.json.
 KB_MODE=dummy(오프라인 모드): 모든 응답이 kb/data fixture와 메모리 job. DB·API 키 없이 계약 테스트·프론트 작업용."""
 from contextlib import asynccontextmanager
 from pathlib import Path

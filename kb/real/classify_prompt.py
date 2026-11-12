@@ -18,7 +18,9 @@ from schemas import Party, ProcessingType, RiskFactor
 # v1.3: prompt unchanged; shared deterministic tail (ad guarantee, requirement tag filter, party override, risk filter)
 #       now applies to this family too (classifier.LLMClassifier.finish).
 # v1.4: prompt unchanged; the tail adds a slot-ruled risk factor by code when its condition holds (`added_risks`).
-PROMPT_VERSION = "classify-v1.4"
+# v1.5: prompt unchanged; the shared tail adds the reuse (purpose_relation) branch by rule when purpose ∈ {marketing,
+#       analytics} ∧ data_origin ≠ third_party and no collect_use/extra_purpose issue exists (`reuse_guaranteed`).
+PROMPT_VERSION = "classify-v1.5"
 SCHEMA_NAME = "classify_v1"
 MAX_EVIDENCE_CHARS = 2000  # per evidence; KB chunks are ≤ ~1,900 chars
 

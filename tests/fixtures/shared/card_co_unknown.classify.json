@@ -66,7 +66,7 @@
       },
       {
         "type": null,
-        "reason": "개인정보를 제3자에게 제공하는지, 처리 업무 위탁인지 여부는 받는 자의 이용 목적과 관리 감독 관계에 따라 달라진다.",
+        "reason": "개인정보를 제3자에게 제공하는지 또는 처리 업무 위탁인지 여부는 받는 자의 이용 목적과 관리 감독 관계에 따라 달라진다.",
         "decided_by": "rule",
         "cited_chunk_ids": [
           "PIPA:17@v2026-09-11",
@@ -107,7 +107,7 @@
       {
         "party": "provider",
         "code": "PIPA:15",
-        "text": "개인정보 수집 및 이용 시 정보주체의 동의를 받아야 하며, 동의 시 수집 목적, 항목, 보유 기간 등을 알려야 한다.",
+        "text": "개인정보 수집 및 이용 시 정보주체의 동의를 받아야 하며, 수집 목적, 항목, 보유 기간 등을 고지해야 한다.",
         "cited_chunk_ids": [
           "PIPA:15@v2026-09-11"
         ]
@@ -115,7 +115,7 @@
       {
         "party": "provider",
         "code": "PIPA:17",
-        "text": "개인정보를 제3자에게 제공할 때 정보주체의 동의를 받거나 법령상 예외에 해당해야 하며, 동의 시 제공받는 자, 이용 목적, 항목, 보유 기간 등을 알려야 한다.",
+        "text": "개인정보를 제3자에게 제공할 때 정보주체의 동의를 받아야 하며, 제공받는 자, 이용 목적, 항목, 보유 기간 등을 고지해야 한다.",
         "cited_chunk_ids": [
           "PIPA:17@v2026-09-11"
         ]
@@ -123,7 +123,7 @@
       {
         "party": "provider",
         "code": "PIPA:22:1",
-        "text": "개인정보 처리에 관한 동의는 각 동의 사항을 구분하여 명확하게 알리고 받아야 한다.",
+        "text": "개인정보 처리에 관한 동의는 각각의 동의 사항을 구분하여 명확하게 받아야 한다.",
         "cited_chunk_ids": [
           "PIPA:22:1@v2026-09-11"
         ]
@@ -133,8 +133,7 @@
         "code": "NETWORK_ACT:50",
         "text": "영리목적 광고성 정보 전송 시 수신자의 명시적인 사전 동의를 받아야 한다.",
         "cited_chunk_ids": [
-          "NETWORK_ACT:50@v2026-10-02",
-          "SPAM_GUIDE:2:p04@v2025-12"
+          "NETWORK_ACT:50@v2026-10-02"
         ]
       }
     ],
@@ -142,10 +141,10 @@
     "request_id": "fixture-card_co_unknown"
   },
   "generated": {
-    "date": "2026-11-12",
+    "date": "2026-11-13",
     "kb_mode": "real",
-    "search_version": "v2.1",
-    "classify_version": "classify-v2.2",
+    "search_version": "v3",
+    "classify_version": "classify-v2.4",
     "classify_model": "gpt-4.1-mini",
     "embed_model": "text-embedding-3-small"
   }

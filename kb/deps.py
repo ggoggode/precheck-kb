@@ -30,7 +30,7 @@ def get_repository() -> EvidenceRepository:
         url = os.environ.get("DATABASE_URL")
         if not url:
             raise RuntimeError("KB_MODE=real needs DATABASE_URL")
-        return PgRepository(url, make_embedder(), SearchSettings.from_env())  # KB_SEARCH_* flags, default off
+        return PgRepository(url, make_embedder(), SearchSettings.from_env())  # KB_SEARCH_* overrides; default = search v3
     raise _unsupported()
 
 

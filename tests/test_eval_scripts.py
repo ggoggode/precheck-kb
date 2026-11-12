@@ -1,5 +1,6 @@
 """scripts/build_qa_gold.py ref resolution and scripts/eval_search.py metrics (pure functions only)."""
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -38,9 +39,13 @@ def test_settings_for_labels():
     s = ev.settings_for("A+B+C")
     assert s.citation_expansion and s.term_expansion and s.hybrid and s.label == "A+B+C"
     assert ev.settings_for("B").label == "B"  # A is the default but a label names exactly the flags on
-    assert ev.settings_for("v2-default") == ev.SearchSettings() and ev.canonical("v2-default") == "v2-default"
+    assert ev.settings_for("v2-default") == ev.SearchSettings.v21() and ev.canonical("v2-default") == "v2-default"
     assert ev.select_for("v2-default") == ev.LEGACY_SELECT == ev.select_for("A")
-    assert ev.select_for("v2.1") == {}  # current contract defaults
+    assert ev.select_for("v2.1") == {}  # the contract constant (2)
+    # flag labels stay v2.1-based (no cap, no injection) so their rows stay comparable; v3 = the current defaults
+    assert not s.core_first and s.max_per_article is None
+    assert ev.settings_for("v3") == ev.SearchSettings() and ev.select_for("v3") == {"max_per_article": 1}
+    assert ev.settings_for("v2.1-cap1") == ev.SearchSettings.v21() and ev.select_for("v2.1-cap1") == {"max_per_article": 1}
 
 
 def test_labels_are_canonical_and_validated():
@@ -202,7 +207,7 @@ def test_cached_chat_online_caches_by_request_body(tmp_path, monkeypatch):
 
 
 def test_classify_score():
-    from schemas import ClassifyResult
+    from schemas import Branch, ClassifyResult
     res = ClassifyResult.model_validate({"status": "ok", "risk_factors": ["recipient_own_purpose"], "issues": [
         {"type": "collect_use", "reason": "r", "decided_by": "llm", "cited_chunk_ids": ["A"], "evidence_strength": "weak"},
         {"type": None, "reason": "r", "decided_by": "llm", "cited_chunk_ids": ["A"], "evidence_strength": "weak",
@@ -225,6 +230,13 @@ def test_classify_score():
     expect["branch"] = None
     m2 = ec.score(expect, res, raw, {"A"})
     assert m2["branch_ok"] is False and m2["branch_exp"] is False
+    # allowed_slots: conditions on another slot inside the same branch issue are ignored (classify-v2.4 merge)
+    res.issues[1].branches.append(Branch.model_validate({"if": {"other": "v"}, "type": "provide"}))
+    expect["branch"] = {"slot": "s", "values": {"x": "entrust", "maybe": "provide"}}
+    assert ec.score(expect, res, raw, {"A"})["branch_ok"] is False
+    expect["branch"]["allowed_slots"] = ["other"]
+    m3 = ec.score(expect, res, raw, {"A"})
+    assert m3["branch_ok"] is True and m3["branch_exact"] is True
     assert ec.cost_usd("gpt-4.1-mini", {"prompt_tokens": 1_000_000, "completion_tokens": 0}) == 0.4
     assert ec.cost_usd("unknown-model", {}) is None
 
@@ -242,6 +254,23 @@ def test_cached_chat_no_cache_always_calls_and_never_writes(tmp_path, monkeypatc
         ec.CachedChat(tmp_path / "c.json", "m", offline=True, api_key="sk-x", use_cache=False).complete(msgs, "s", {})
     with pytest.raises(SystemExit):
         ec.main(["--no-cache"])  # needs --online
+
+
+def test_item_record_moves_raw_output_and_write_results_marks_partial(tmp_path):
+    from schemas import ClassifyResult
+
+    class Rec:
+        raw = ClassifyResult(status="insufficient_evidence")
+    res = ClassifyResult(status="insufficient_evidence")
+    m = {k: True for k in ec.PASS_KEYS} | {"req_recall": 1.0, "oob_cite": 0.0}
+    it = ec.item_record({"id": "a"}, 0, res, Rec(), {"usage": {"prompt_tokens": 1}, "content": "{\"x\": 1}"}, m, 12, "gpt-4.1-mini")
+    assert it["raw_output"] == '{"x": 1}' and "content" not in it["stats"] and it["pass"] is True
+    out = tmp_path / "r.json"
+    ec.write_results(out, {"label": "t"}, [it], None)
+    data = json.loads(out.read_text())
+    assert data["partial"] is True and data["summary"] is None and data["items"][0]["raw_output"] == '{"x": 1}'
+    ec.write_results(out, {"label": "t"}, [it], {"pass": 1})
+    assert json.loads(out.read_text())["partial"] is False
 
 
 def test_summarize_stability_across_runs():

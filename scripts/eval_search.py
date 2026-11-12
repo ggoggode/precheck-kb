@@ -15,7 +15,7 @@ docs/human/experiments.md, unless a row for the same label already exists (any d
 The gold file is data/eval/qa_gold.jsonl (gitignored); build it with scripts/build_qa_gold.py.
 
 usage: .venv/bin/python scripts/eval_search.py [label ...] [--k 20] [--no-log] [--offline | --online]
-       label = baseline | v2-default | v2.1 | A | B | C joined by "+" (A+B, A+B+C …)  (named versions: VERSIONS)
+       label = baseline | v2-default | v2.1 | v2.1-cap1 | v3 | A | B | C joined by "+" (A+B, A+B+C …)  (named versions: VERSIONS)
        none → baseline,A,B,C,A+B,A+B+C
 """
 import argparse
@@ -81,14 +81,17 @@ class CachedEmbedder:
 
 
 # Named versions: frozen search flags + contract selection options (domain.select_search_results kwargs).
-# {} = the current contract defaults. Flag labels (baseline, A, B, C, A+B …) use LEGACY_SELECT so their rows
-# stay comparable with the 2026-11-11 ablation table.
+# {} = the contract constant (MAX_PER_ARTICLE = 2). Flag labels (baseline, A, B, C, A+B …) use LEGACY_SELECT and the
+# v2.1 knobs (SearchSettings.v21: no cap, no injection) so their rows stay comparable with the 2026-11-11 ablation
+# table. The QA gold has no slots, so E2 / paragraph choice are no-ops here and v3 == v2.1-cap1 on this eval.
 LEGACY_SELECT = {"max_per_article": None}  # v2 and earlier: no per-조 cap
-_A = {"citation_expansion": True, "term_expansion": False, "hybrid": False}
+_A = {**SearchSettings.V21_KNOBS, "citation_expansion": True, "term_expansion": False, "hybrid": False}
+_V3 = {**_A, "core_first": True, "max_per_article": 1}
 VERSIONS: dict[str, tuple[dict, dict]] = {
     "v2-default": (_A, LEGACY_SELECT),  # v2 as adopted 2026-11-11
-    "v2.1": (_A, {}),                   # v2 + per-조 cap (current contract)
+    "v2.1": (_A, {}),                   # v2 + per-조 cap 2 (contract constant)
     "v2.1-cap1": (_A, {"max_per_article": 1}),  # experiment cap1 (2026-11-12 retrieval fix): one chunk per 조
+    "v3": (_V3, {"max_per_article": 1}),  # adopted 2026-11-13: v2.1 + cap1 + E2 (SearchSettings() defaults)
 }
 # v2-diverse / v2-cap-only / v2-interleave-only rows in experiments.md came from a reverted interleave option.
 
@@ -102,7 +105,7 @@ def settings_for(label: str) -> SearchSettings:
     parts = label.split("+")
     if not parts or any(f not in FLAGS for f in parts) or len(set(parts)) != len(parts):
         raise ValueError(f"bad label {label!r}: use baseline, {', '.join(VERSIONS)}, or A/B/C joined by '+'")
-    return SearchSettings(**{FLAGS[f]: f in parts for f in FLAGS})
+    return SearchSettings.v21(**{FLAGS[f]: f in parts for f in FLAGS})
 
 
 def select_for(label: str) -> dict:

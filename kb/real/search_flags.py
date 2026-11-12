@@ -1,5 +1,6 @@
-"""Search flags for PgRepository. v2 default: A on, B and C off. A off too → the v1 baseline path.
-Read from the environment (KB_SEARCH_*) or passed explicitly (scripts/eval_search.py).
+"""Search flags for PgRepository. v3 default (2026-11-13): A on, cap1 (max_per_article=1), E2 on; B, C, D, G off.
+A off too → the v1 baseline path. Read from the environment (KB_SEARCH_*) or passed explicitly (scripts/eval_search.py).
+Without slots v3 behaves exactly like v2.1 + cap1 (E2 and the paragraph choice are slot-driven).
 
 A citation_expansion  top-N non-law hits → their cited_articles (조) → law/decree chunks of those articles
                       as an extra ranking (most-cited article first), fused with the vector ranking by RRF.
@@ -23,7 +24,8 @@ paragraph choice      with slots, whenever max_per_article is set (cap1) or an a
                       (`prefer_paragraphs` swaps rank values inside the article; article positions do not move).
 reuse candidate       slot mapping: purpose ∈ {marketing, analytics} and data_origin ≠ third_party → collect_use +
                       extra_purpose are candidate types too (`reuse_candidate`); core.yaml `reuse_extra` then applies.
-max_per_article       None = contract default (domain.MAX_PER_ARTICLE = 2); 1 = one chunk per 조 (experiment "cap1").
+max_per_article       chunks per 조 for law/decree in the real repository. v3 default 1 ("cap1": one chunk per 조);
+                      None or 2 = the contract constant (domain.MAX_PER_ARTICLE = 2, v2.1 behaviour).
 Evidence.score is always cosine similarity to the query; the fused RRF value (Σ 1/(rrf_k + rank)) only orders
 results and is returned as SearchHits.rank. A alone runs on pgvector top-N + one extra query (no new deps).
 kiwipiepy / rank_bm25 are dev-only dependencies (requirements-dev.txt), imported only when C is on.
@@ -52,9 +54,9 @@ class SearchSettings:
     hybrid: bool = False               # C
     slot_enrichment: bool = False      # D
     tag_injection: bool = False        # E
-    core_first: bool = False           # E2 (implies E)
+    core_first: bool = True            # E2 (implies E) — v3 default
     guide_injection: bool = False      # G
-    max_per_article: int | None = None  # None = contract default (2); experiment cap1 = 1
+    max_per_article: int | None = 1    # v3 default cap1; None = contract default (2)
     pool: int = 50                     # per-source depth of each ranking before fusion
     citation_top_n: int = 10           # non-law hits whose cited_articles are expanded (A)
     rrf_k: int = 60
@@ -83,8 +85,16 @@ class SearchSettings:
 
     @classmethod
     def baseline(cls) -> "SearchSettings":
-        """v1: vector only, every flag off."""
-        return cls(citation_expansion=False)
+        """v1: vector only, every flag off, no per-조 cap beyond the contract."""
+        return cls(citation_expansion=False, **cls.V21_KNOBS)
+
+    # knobs that turn v3 back into v2.1 (frozen eval labels, legacy flag labels)
+    V21_KNOBS = {"core_first": False, "max_per_article": None}
+
+    @classmethod
+    def v21(cls, **flags) -> "SearchSettings":
+        """v2.1 (A, contract cap 2, no injection) with explicit flag overrides."""
+        return cls(**{**cls.V21_KNOBS, **flags})
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "SearchSettings":
@@ -96,9 +106,9 @@ class SearchSettings:
                    hybrid=flag("KB_SEARCH_HYBRID"),
                    slot_enrichment=flag("KB_SEARCH_SLOT_ENRICHMENT"),
                    tag_injection=flag("KB_SEARCH_TAG_INJECTION"),
-                   core_first=flag("KB_SEARCH_CORE_FIRST"),
+                   core_first=flag("KB_SEARCH_CORE_FIRST", default=True),
                    guide_injection=flag("KB_SEARCH_GUIDE_INJECTION"),
-                   max_per_article=int(env["KB_SEARCH_MAX_PER_ARTICLE"]) if env.get("KB_SEARCH_MAX_PER_ARTICLE") else None,
+                   max_per_article=int(env["KB_SEARCH_MAX_PER_ARTICLE"]) if env.get("KB_SEARCH_MAX_PER_ARTICLE") else 1,
                    terms_path=Path(env.get("KB_SEARCH_TERMS_PATH") or DEFAULT_TERMS_PATH),
                    core_path=Path(env.get("KB_SEARCH_CORE_PATH") or DEFAULT_CORE_PATH))
 
@@ -131,6 +141,7 @@ TAG_INJECT_ARTICLES = 2  # E: articles guaranteed per candidate type
 
 
 REUSE_PURPOSES = ("marketing", "analytics")
+TRANSFER_COUNTERPARTIES = ("domestic_vendor", "foreign_vendor")  # a vendor is involved → provide/entrust candidates
 
 
 def reuse_candidate(slots: Mapping[str, object] | None) -> bool:
@@ -142,9 +153,11 @@ def reuse_candidate(slots: Mapping[str, object] | None) -> bool:
 def slot_candidate_types(slots: Mapping[str, object] | None) -> list[str]:
     """Processing types the part-2 slots imply, first-seen order. D2 mapping (2026-11-12, replaces the first D
     mapping that read counterparty_use: it dropped provide for delegated_only and pushed PIPA:17 out):
-    issue_type 제공/위탁 → provide, entrust (always; the slot value decides the branch, not the retrieval);
-    issue_type 마케팅 or purpose=marketing → ad_message; issue_type 국외·AI or counterparty=foreign_vendor → cross_border;
-    storage=ai_training → provide; reuse_candidate → collect_use, extra_purpose (added the same night). No slots → []."""
+    issue_type 제공/위탁 or counterparty ∈ {domestic_vendor, foreign_vendor} → provide, entrust (always; the slot value
+    decides the branch, not the retrieval; the counterparty clause is v3, 2026-11-13: a SaaS/vendor request whose
+    issue_type is only 국외·AI still needs the entrust core PIPA:26:1); issue_type 마케팅 or purpose=marketing → ad_message;
+    issue_type 국외·AI or counterparty=foreign_vendor → cross_border; storage=ai_training → provide;
+    reuse_candidate → collect_use, extra_purpose (added the same night). No slots → []."""
     if not slots:
         return []
     out: list[str] = []
@@ -152,7 +165,7 @@ def slot_candidate_types(slots: Mapping[str, object] | None) -> list[str]:
     def add(*types: str) -> None:
         out.extend(t for t in types if t not in out)
     issue = set(slots.get("issue_type") or [])
-    if "제공/위탁" in issue:
+    if "제공/위탁" in issue or slots.get("counterparty") in TRANSFER_COUNTERPARTIES:
         add("provide", "entrust")
     if "마케팅" in issue or slots.get("purpose") == "marketing":
         add("ad_message")

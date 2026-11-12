@@ -25,14 +25,14 @@
     "query_tags": [],
     "evidences": [
       {
-        "chunk_id": "PIPA:26:5@v2026-09-11",
-        "text": "⑤ 수탁자는 개인정보처리자로부터 위탁받은 해당 업무 범위를 초과하여 개인정보를 이용하거나 제3자에게 제공하여서는 아니 된다.",
+        "chunk_id": "PIPA:26:1@v2026-09-11",
+        "text": "① 개인정보처리자가 제3자에게 개인정보의 처리 업무를 위탁하는 경우에는 다음 각 호의 내용이 포함된 문서로 하여야 한다. <개정 2023.3.14>\n1. 위탁업무 수행 목적 외 개인정보의 처리 금지에 관한 사항\n2. 개인정보의 기술적ㆍ관리적 보호조치에 관한 사항\n3. 그 밖에 개인정보의 안전한 관리를 위하여 대통령령으로 정한 사항",
         "source_type": "law",
         "source_title": "개인정보 보호법",
         "law_area": "pipa",
-        "article": "제26조 제5항",
-        "article_key": "PIPA:26:5",
-        "section_path": "개인정보 보호법 > 제3장 개인정보의 처리 > 제2절 개인정보의 처리 제한 > 제26조(업무위탁에 따른 개인정보의 처리 제한) > 제5항",
+        "article": "제26조 제1항",
+        "article_key": "PIPA:26:1",
+        "section_path": "개인정보 보호법 > 제3장 개인정보의 처리 > 제2절 개인정보의 처리 제한 > 제26조(업무위탁에 따른 개인정보의 처리 제한) > 제1항",
         "effective_date": "2026-09-11",
         "amended_date": "2026-03-10",
         "published_date": "2026-03-10",
@@ -43,46 +43,21 @@
           "entrust"
         ],
         "obligated_parties": [
-          "entrustee"
+          "entruster"
         ],
         "outcome": null,
-        "score": 0.3029162821662479,
+        "score": 0.27755632888098525,
         "url": null
       },
       {
-        "chunk_id": "PIPA:26:7@v2026-09-11",
-        "text": "⑦ 수탁자가 위탁받은 업무와 관련하여 개인정보를 처리하는 과정에서 이 법을 위반하여 발생한 손해배상책임에 대하여는 수탁자를 개인정보처리자의 소속 직원으로 본다. <개정 2023.3.14>",
+        "chunk_id": "PIPA:18:5@v2026-09-11",
+        "text": "⑤ 개인정보처리자는 제2항 각 호의 어느 하나의 경우에 해당하여 개인정보를 목적 외의 용도로 제3자에게 제공하는 경우에는 개인정보를 제공받는 자에게 이용 목적, 이용 방법, 그 밖에 필요한 사항에 대하여 제한을 하거나, 개인정보의 안전성 확보를 위하여 필요한 조치를 마련하도록 요청하여야 한다. 이 경우 요청을 받은 자는 개인정보의 안전성 확보를 위하여 필요한 조치를 하여야 한다.",
         "source_type": "law",
         "source_title": "개인정보 보호법",
         "law_area": "pipa",
-        "article": "제26조 제7항",
-        "article_key": "PIPA:26:7",
-        "section_path": "개인정보 보호법 > 제3장 개인정보의 처리 > 제2절 개인정보의 처리 제한 > 제26조(업무위탁에 따른 개인정보의 처리 제한) > 제7항",
-        "effective_date": "2026-09-11",
-        "amended_date": "2026-03-10",
-        "published_date": "2026-03-10",
-        "decision_date": null,
-        "cited_articles": [],
-        "status": "current",
-        "processing_types": [
-          "entrust"
-        ],
-        "obligated_parties": [
-          "entrustee"
-        ],
-        "outcome": null,
-        "score": 0.29923281390432854,
-        "url": null
-      },
-      {
-        "chunk_id": "PIPA:18:2@v2026-09-11",
-        "text": "② 제1항에도 불구하고 개인정보처리자는 다음 각 호의 어느 하나에 해당하는 경우에는 정보주체 또는 제3자의 이익을 부당하게 침해할 우려가 있을 때를 제외하고는 개인정보를 목적 외의 용도로 이용하거나 이를 제3자에게 제공할 수 있다. 다만, 제5호부터 제9호까지에 따른 경우는 공공기관의 경우로 한정한다. <개정 2020.2.4, 2023.3.14>\n1. 정보주체로부터 별도의 동의를 받은 경우\n2. 다른 법률에 특별한 규정이 있는 경우\n3. 명백히 정보주체 또는 제3자의 급박한 생명, 신체, 재산의 이익을 위하여 필요하다고 인정되는 경우\n4. 삭제<2020.2.4>\n5. 개인정보를 목적 외의 용도로 이용하거나 이를 제3자에게 제공하지 아니하면 다른 법률에서 정하는 소관 업무를 수행할 수 없는 경우로서 보호위원회의 심의ㆍ의결을 거친 경우\n6. 조약, 그 밖의 국제협정의 이행을 위하여 외국정부 또는 국제기구에 제공하기 위하여 필요한 경우\n7. 범죄의 수사와 공소의 제기 및 유지를 위하여 필요한 경우\n8. 법원의 재판업무 수행을 위하여 필요한 경우\n9. 형(刑) 및 감호, 보호처분의 집행을 위하여 필요한 경우\n10. 공중위생 등 공공의 안전과 안녕을 위하여 긴급히 필요한 경우",
-        "source_type": "law",
-        "source_title": "개인정보 보호법",
-        "law_area": "pipa",
-        "article": "제18조 제2항",
-        "article_key": "PIPA:18:2",
-        "section_path": "개인정보 보호법 > 제3장 개인정보의 처리 > 제1절 개인정보의 수집, 이용, 제공 등 > 제18조(개인정보의 목적 외 이용ㆍ제공 제한) > 제2항",
+        "article": "제18조 제5항",
+        "article_key": "PIPA:18:5",
+        "section_path": "개인정보 보호법 > 제3장 개인정보의 처리 > 제1절 개인정보의 수집, 이용, 제공 등 > 제18조(개인정보의 목적 외 이용ㆍ제공 제한) > 제5항",
         "effective_date": "2026-09-11",
         "amended_date": "2023-03-14",
         "published_date": "2026-03-10",
@@ -90,13 +65,15 @@
         "cited_articles": [],
         "status": "current",
         "processing_types": [
-          "extra_purpose"
+          "extra_purpose",
+          "provide"
         ],
         "obligated_parties": [
-          "provider"
+          "provider",
+          "recipient"
         ],
         "outcome": null,
-        "score": 0.30570249874726196,
+        "score": 0.28633473162422507,
         "url": null
       },
       {
@@ -122,7 +99,32 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.2604899114558814,
+        "score": 0.2604820875405718,
+        "url": null
+      },
+      {
+        "chunk_id": "PIPA:17@v2026-09-11",
+        "text": "제17조(개인정보의 제공)\n① 개인정보처리자는 다음 각 호의 어느 하나에 해당되는 경우에는 정보주체의 개인정보를 제3자에게 제공(공유를 포함한다. 이하 같다)할 수 있다. <개정 2020.2.4, 2023.3.14>\n1. 정보주체의 동의를 받은 경우\n2. 제15조제1항제2호, 제3호 및 제5호부터 제7호까지에 따라 개인정보를 수집한 목적 범위에서 개인정보를 제공하는 경우\n② 개인정보처리자는 제1항제1호에 따른 동의를 받을 때에는 다음 각 호의 사항을 정보주체에게 알려야 한다. 다음 각 호의 어느 하나의 사항을 변경하는 경우에도 이를 알리고 동의를 받아야 한다.\n1. 개인정보를 제공받는 자\n2. 개인정보를 제공받는 자의 개인정보 이용 목적\n3. 제공하는 개인정보의 항목\n4. 개인정보를 제공받는 자의 개인정보 보유 및 이용 기간\n5. 동의를 거부할 권리가 있다는 사실 및 동의 거부에 따른 불이익이 있는 경우에는 그 불이익의 내용\n④ 개인정보처리자는 당초 수집 목적과 합리적으로 관련된 범위에서 정보주체에게 불이익이 발생하는지 여부, 암호화 등 안전성 확보에 필요한 조치를 하였는지 여부 등을 고려하여 대통령령으로 정하는 바에 따라 정보주체의 동의 없이 개인정보를 제공할 수 있다. <신설 2020.2.4>",
+        "source_type": "law",
+        "source_title": "개인정보 보호법",
+        "law_area": "pipa",
+        "article": "제17조",
+        "article_key": "PIPA:17",
+        "section_path": "개인정보 보호법 > 제3장 개인정보의 처리 > 제1절 개인정보의 수집, 이용, 제공 등 > 제17조(개인정보의 제공)",
+        "effective_date": "2026-09-11",
+        "amended_date": "2023-03-14",
+        "published_date": "2026-03-10",
+        "decision_date": null,
+        "cited_articles": [],
+        "status": "current",
+        "processing_types": [
+          "provide"
+        ],
+        "obligated_parties": [
+          "provider"
+        ],
+        "outcome": null,
+        "score": 0.2957541583698482,
         "url": null
       },
       {
@@ -145,7 +147,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.35711249836274184,
+        "score": 0.3565888677244269,
         "url": null
       },
       {
@@ -169,7 +171,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.5030503345543377,
+        "score": 0.5033648777557651,
         "url": null
       },
       {
@@ -192,7 +194,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.4543178613424945,
+        "score": 0.453689202694306,
         "url": null
       },
       {
@@ -228,7 +230,7 @@
         ],
         "obligated_parties": [],
         "outcome": "violation",
-        "score": 0.28192398494339654,
+        "score": 0.2821838488566366,
         "url": null
       },
       {
@@ -252,7 +254,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.34707075236029006,
+        "score": 0.3466120635741742,
         "url": null
       },
       {
@@ -273,7 +275,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.42471138077919135,
+        "score": 0.4258012789509633,
         "url": null
       },
       {
@@ -296,7 +298,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.39613162656364487,
+        "score": 0.396471781956375,
         "url": null
       },
       {
@@ -332,7 +334,7 @@
         ],
         "obligated_parties": [],
         "outcome": "violation",
-        "score": 0.2677926594435702,
+        "score": 0.2677536809690473,
         "url": null
       },
       {
@@ -355,7 +357,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.42428600855557264,
+        "score": 0.42441449600448555,
         "url": null
       },
       {
@@ -379,7 +381,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.37425253933598834,
+        "score": 0.3741287668037815,
         "url": null
       },
       {
@@ -415,17 +417,70 @@
         ],
         "obligated_parties": [],
         "outcome": "violation",
-        "score": 0.2622709792620903,
+        "score": 0.26231418557780617,
+        "url": null
+      },
+      {
+        "chunk_id": "PIPA:22:1@v2026-09-11",
+        "text": "① 개인정보처리자는 이 법에 따른 개인정보의 처리에 대하여 정보주체(제22조의2제1항에 따른 법정대리인을 포함한다. 이하 이 조에서 같다)의 동의를 받을 때에는 각각의 동의 사항을 구분하여 정보주체가 이를 명확하게 인지할 수 있도록 알리고 동의를 받아야 한다. 이 경우 다음 각 호의 경우에는 동의 사항을 구분하여 각각 동의를 받아야 한다. <개정 2017.4.18, 2023.3.14>\n1. 제15조제1항제1호에 따라 동의를 받는 경우\n2. 제17조제1항제1호에 따라 동의를 받는 경우\n3. 제18조제2항제1호에 따라 동의를 받는 경우\n4. 제19조제1호에 따라 동의를 받는 경우\n5. 제23조제1항제1호에 따라 동의를 받는 경우\n6. 제24조제1항제1호에 따라 동의를 받는 경우\n7. 재화나 서비스를 홍보하거나 판매를 권유하기 위하여 개인정보의 처리에 대한 동의를 받으려는 경우\n8. 그 밖에 정보주체를 보호하기 위하여 동의 사항을 구분하여 동의를 받아야 할 필요가 있는 경우로서 대통령령으로 정하는 경우",
+        "source_type": "law",
+        "source_title": "개인정보 보호법",
+        "law_area": "pipa",
+        "article": "제22조 제1항",
+        "article_key": "PIPA:22:1",
+        "section_path": "개인정보 보호법 > 제3장 개인정보의 처리 > 제1절 개인정보의 수집, 이용, 제공 등 > 제22조(동의를 받는 방법) > 제1항",
+        "effective_date": "2026-09-11",
+        "amended_date": "2023-03-14",
+        "published_date": "2026-03-10",
+        "decision_date": null,
+        "cited_articles": [],
+        "status": "current",
+        "processing_types": [
+          "collect_use",
+          "provide",
+          "extra_purpose",
+          "ad_message"
+        ],
+        "obligated_parties": [
+          "provider"
+        ],
+        "outcome": null,
+        "score": 0.29666466878704023,
+        "url": null
+      },
+      {
+        "chunk_id": "PIPA:28-8:1@v2026-09-11",
+        "text": "① 개인정보처리자는 개인정보를 국외로 제공(조회되는 경우를 포함한다)ㆍ처리위탁ㆍ보관(이하 이 절에서 \"이전\"이라 한다)하여서는 아니 된다. 다만, 다음 각 호의 어느 하나에 해당하는 경우에는 개인정보를 국외로 이전할 수 있다.\n1. 정보주체로부터 국외 이전에 관한 별도의 동의를 받은 경우\n2. 법률, 대한민국을 당사자로 하는 조약 또는 그 밖의 국제협정에 개인정보의 국외 이전에 관한 특별한 규정이 있는 경우\n3. 정보주체와의 계약의 체결 및 이행을 위하여 개인정보의 처리위탁ㆍ보관이 필요한 경우로서 다음 각 목의 어느 하나에 해당하는 경우\n가. 제2항 각 호의 사항을 제30조에 따른 개인정보 처리방침에 공개한 경우\n나. 전자우편 등 대통령령으로 정하는 방법에 따라 제2항 각 호의 사항을 정보주체에게 알린 경우\n4. 개인정보를 이전받는 자가 제32조의2에 따른 개인정보 보호 인증 등 보호위원회가 정하여 고시하는 인증을 받은 경우로서 다음 각 목의 조치를 모두 한 경우\n가. 개인정보 보호에 필요한 안전조치 및 정보주체 권리보장에 필요한 조치\n나. 인증받은 사항을 개인정보가 이전되는 국가에서 이행하기 위하여 필요한 조치\n5. 개인정보가 이전되는 국가 또는 국제기구의 개인정보 보호체계, 정보주체 권리보장 범위, 피해구제 절차 등이 이 법에 따른 개인정보 보호 수준과 실질적으로 동등한 수준을 갖추었다고 보호위원회가 인정하는 경우",
+        "source_type": "law",
+        "source_title": "개인정보 보호법",
+        "law_area": "pipa",
+        "article": "제28조의8 제1항",
+        "article_key": "PIPA:28-8:1",
+        "section_path": "개인정보 보호법 > 제3장 개인정보의 처리 > 제4절 개인정보의 국외 이전 > 제28조의8(개인정보의 국외 이전) > 제1항",
+        "effective_date": "2026-09-11",
+        "amended_date": "2023-03-14",
+        "published_date": "2026-03-10",
+        "decision_date": null,
+        "cited_articles": [],
+        "status": "current",
+        "processing_types": [
+          "cross_border"
+        ],
+        "obligated_parties": [
+          "provider"
+        ],
+        "outcome": null,
+        "score": 0.35600131557306347,
         "url": null
       }
     ],
     "request_id": "fixture-saas_chatbot_overseas"
   },
   "generated": {
-    "date": "2026-11-12",
+    "date": "2026-11-13",
     "kb_mode": "real",
-    "search_version": "v2.1",
-    "classify_version": "classify-v2.2",
+    "search_version": "v3",
+    "classify_version": "classify-v2.4",
     "classify_model": "gpt-4.1-mini",
     "embed_model": "text-embedding-3-small"
   }

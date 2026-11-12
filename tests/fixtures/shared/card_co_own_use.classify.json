@@ -56,7 +56,7 @@
     "issues": [
       {
         "type": "collect_use",
-        "reason": "이벤트 응모를 위해 개인정보를 수집하고 이용한다.",
+        "reason": "이벤트 진행을 위해 응모자 정보를 수집하고 이용한다.",
         "decided_by": "llm",
         "cited_chunk_ids": [
           "PIPA:15@v2026-09-11"
@@ -66,7 +66,7 @@
       },
       {
         "type": "provide",
-        "reason": "제휴 카드사가 개인정보를 자기 목적에 사용하는지, 위탁 업무만 수행하는지에 따라 제3자 제공 또는 처리위탁으로 구분된다.",
+        "reason": "개인정보를 제휴 카드사에 제공하는 행위는 제3자 제공인지 처리위탁인지 카드사의 이용 목적에 따라 구분된다.",
         "decided_by": "rule",
         "cited_chunk_ids": [
           "PIPA:17@v2026-09-11",
@@ -131,10 +131,10 @@
     "request_id": "fixture-card_co_own_use"
   },
   "generated": {
-    "date": "2026-11-12",
+    "date": "2026-11-13",
     "kb_mode": "real",
-    "search_version": "v2.1",
-    "classify_version": "classify-v2.2",
+    "search_version": "v3",
+    "classify_version": "classify-v2.4",
     "classify_model": "gpt-4.1-mini",
     "embed_model": "text-embedding-3-small"
   }

@@ -7,7 +7,9 @@ so the prompt is identical across runs. Metrics per item (vs `expect`):
   forbidden     no resolved type in expect.types_forbidden
   branch_exp    expect.branch is set · branch_prod: the result has an unresolved issue (type=null + branches)
   branch_ok     expected → exactly one unresolved issue on expect.branch.slot whose branch types equal the expected
-                types; not expected → no unresolved issue. branch_exact: also the exact value → type map
+                types; not expected → no unresolved issue. branch_exact: also the exact value → type map.
+                expect.branch.allowed_slots: conditions on these slots may sit in the same issue and are ignored
+                (SaaS: counterparty_use conditions next to the storage ones, classify-v2.4 cross-rule merge)
   risk          expect.risk_required ⊆ risk_factors and no expect.risk_forbidden
   req_recall    share of required expect.requirements found (article = code cut to 조, + party when given);
                 req_bonus: same for requirements marked "bonus" (not in pass)
@@ -16,7 +18,10 @@ so the prompt is identical across runs. Metrics per item (vs `expect`):
   tokens, latency_ms (API call time, recorded when the response was cached), cost_usd (PRICES, list price)
   decided_by_rule (issues), table_unmatched, single_candidate_on_unknown_slot, guard_dropped, dropped_requirements,
   dropped_topics, merged_branch_issues (v2-only counters; v1.x → 0); dropped_requirements, dropped_risks,
-  party_overrides, ad_guaranteed, ad_guarantee_insufficient (shared tail, both families)
+  party_overrides, ad_guaranteed, ad_guarantee_insufficient, reuse_guaranteed, reuse_guarantee_insufficient (shared
+  tail, both families)
+Every item carries `raw_output` (the model's JSON text, both families). The results file is rewritten after every
+item (`partial: true` until the summary is written), so a crash after paid calls never loses them.
   oob_cite is measured after alias → chunk_id mapping (classify-v1.2/v2.1: the schema only allows shown aliases)
 Stability (--runs N, use with --no-cache): per item pass rate over runs and branch consistency (all runs produce the
 same resolved types and the same branches).
@@ -142,7 +147,9 @@ def score(expect: dict, result, raw, input_ids: set[str]) -> dict:
     b = expect.get("branch")
     if b:
         one = unresolved[0] if len(unresolved) == 1 else None
-        got = {(k, str(v), br.type.value) for br in one.branches for k, v in br.if_.items()} if one else set()
+        allowed = set(b.get("allowed_slots") or ())  # conditions on these slots may share the issue (ignored)
+        got = {(k, str(v), br.type.value) for br in one.branches for k, v in br.if_.items()
+               if k not in allowed} if one else set()
         branch_ok = bool(one) and {k for k, _, _ in got} == {b["slot"]} and \
             {t for _, _, t in got} == set(b["values"].values())
         branch_exact = got == {(b["slot"], v, t) for v, t in b["values"].items()}
@@ -176,7 +183,26 @@ def score(expect: dict, result, raw, input_ids: set[str]) -> dict:
 
 COUNTERS = ("table_unmatched", "single_candidate_on_unknown_slot", "guard_dropped", "dropped_requirements",
             "dropped_risks", "added_risks", "dropped_topics", "merged_branch_issues", "party_overrides", "ad_guaranteed",
-            "ad_guarantee_insufficient")
+            "ad_guarantee_insufficient", "reuse_guaranteed", "reuse_guarantee_insufficient")
+
+
+def item_record(g: dict, run_i: int, result, rec, stats: dict, m: dict, latency_ms, model: str) -> dict:
+    """One results row (shared with eval_e2e.py). `raw_output` = the model's JSON text (moved out of stats)."""
+    stats = dict(stats)
+    raw_output = stats.pop("content", None)
+    return {"id": g["id"], "run": run_i, "metrics": m, "pass": passed(m), "stats": stats,
+            "signature": signature(result),
+            "decided_by_rule": sum(i.decided_by.value == "rule" for i in result.issues),
+            "latency_ms": latency_ms, "cost_usd": cost_usd(model, stats["usage"]), "raw_output": raw_output,
+            "raw": rec.raw.model_dump(mode="json", by_alias=True),
+            "result": result.model_dump(mode="json", by_alias=True)}
+
+
+def write_results(path: Path, header: dict, items: list[dict], summary: dict | None) -> None:
+    """Write the results file; summary None = partial (rewritten after every item so a crash keeps paid calls)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({**header, "partial": summary is None, "summary": summary, "items": items},
+                               ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def signature(result) -> list:
@@ -280,30 +306,24 @@ def main(argv: list[str] | None = None) -> int:
         if missing:
             raise SystemExit(f"{g['id']}: evidence ids not in the KB: {missing}")
     items = []
+    stamp = datetime.now().strftime("%Y-%m-%dT%H%M%S")
+    out = RESULTS / f"{stamp}_{label}_{model}.json"
+    header = {"date": stamp[:10], "stamp": stamp, "label": label, "model": model, "prompt_version": cls.prompt_version,
+              "runs": args.runs, "no_cache": args.no_cache, "gold": str(GOLD.relative_to(ROOT))}
     for run_i, (g, req) in ((r, x) for r in range(args.runs) for x in zip(gold, reqs)):
         rec = Recording(clf)
         result = service.classify(req, rec, repo)
         m = score(g["expect"], result, rec.raw, set(g["evidence_ids"]))
         stats = dict(clf.last_stats)
-        items.append({"id": g["id"], "run": run_i, "metrics": m, "pass": passed(m), "stats": stats,
-                      "signature": signature(result),
-                      "decided_by_rule": sum(i.decided_by.value == "rule" for i in result.issues),
-                      "latency_ms": chat.last_latency_ms, "cost_usd": cost_usd(model, stats["usage"]),
-                      "raw": rec.raw.model_dump(mode="json", by_alias=True),
-                      "result": result.model_dump(mode="json", by_alias=True)})
+        items.append(item_record(g, run_i, result, rec, stats, m, chat.last_latency_ms, model))
+        write_results(out, header, items, None)  # partial: a crash below keeps the paid calls
         print(f"[{run_i}] {g['id']:34} pass={passed(m)} " + " ".join(
             f"{k}={v if isinstance(v, bool | int) or v is None else round(v, 2)}" for k, v in m.items())
             + "".join(f" {k}={stats[k]}" for k in COUNTERS if stats.get(k))
             + f" resolved_by_code={stats.get('branch_resolved_by_code', 0)} tokens={stats['usage']}"
             f" latency_ms={chat.last_latency_ms}")
     summary = summarize(items)
-    stamp = datetime.now().strftime("%Y-%m-%dT%H%M%S")
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    out = RESULTS / f"{stamp}_{label}_{model}.json"
-    out.write_text(json.dumps({"date": stamp[:10], "stamp": stamp, "label": label, "model": model,
-                               "prompt_version": cls.prompt_version, "runs": args.runs, "no_cache": args.no_cache,
-                               "gold": str(GOLD.relative_to(ROOT)), "summary": summary, "items": items},
-                              ensure_ascii=False, indent=1), encoding="utf-8")
+    write_results(out, header, items, summary)
     print(f"summary {summary}  (LLM API calls: {chat.misses})  → {out.relative_to(ROOT)}")
     return 0
 

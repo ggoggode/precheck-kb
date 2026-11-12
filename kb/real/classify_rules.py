@@ -54,12 +54,33 @@ class AdGuarantee:
 
 
 @dataclass(frozen=True)
+class ReuseGuarantee:
+    """Shared tail (v2.4 / v1.5): when triggered, the reuse question must be on the table — a branch on the rule's slot
+    (purpose_relation always branches) or a typed issue of one of `satisfied_by_types` (extra_purpose: the model
+    already called it out-of-purpose). Nothing of the kind → the rule's branch issue is added by rule. A typed
+    collect_use alone does NOT satisfy it: that is the original collection, not the reuse (e2e 2026-11-13)."""
+
+    purpose_any: frozenset[str]
+    data_origin_not: frozenset[str]
+    rule: Rule
+    satisfied_by_types: frozenset[ProcessingType]
+
+    def triggered(self, slots: dict) -> bool:
+        return slots.get("purpose") in self.purpose_any and slots.get("data_origin") not in self.data_origin_not
+
+    def satisfied(self, issues) -> bool:
+        return any(self.rule.slot in b.if_ for i in issues for b in i.branches) or \
+            any(i.type in self.satisfied_by_types for i in issues)
+
+
+@dataclass(frozen=True)
 class RuleTable:
     rules: tuple[Rule, ...]
     guards: tuple[Guard, ...]
     text_only: tuple[TextOnly, ...]
     risk_requires_any: dict[RiskFactor, dict[str, frozenset[str]]]
     ad_guarantee: AdGuarantee | None = None
+    reuse_guarantee: ReuseGuarantee | None = None
 
     def rules_for(self, candidates: frozenset[ProcessingType]) -> list[Rule]:
         return [r for r in self.rules if r.candidates == candidates]
@@ -129,4 +150,16 @@ def load(path: Path = RULES_PATH) -> RuleTable:
         _check_slot(where, "purpose", a.get("purpose_any") or [])
         ad = AdGuarantee(frozenset(a.get("issue_type_any") or []), frozenset(a.get("purpose_any") or []),
                          tuple(a.get("query_contains_any") or []))
-    return RuleTable(tuple(rules), tuple(guards), tuple(text_only), risks, ad)
+    reuse = None
+    if (g := data.get("reuse_guarantee")) is not None:
+        where = f"{path.name}:reuse_guarantee"
+        _check_slot(where, "purpose", g.get("purpose_any") or [])
+        _check_slot(where, "data_origin", g.get("data_origin_not") or [])
+        rule = next((r for r in rules if r.id == g.get("rule")), None)
+        if rule is None:
+            raise ValueError(f"{where}: rule {g.get('rule')!r} is not in rules")
+        sat = _types(where, g.get("satisfied_by_types") or [])
+        if not sat <= rule.candidates:
+            raise ValueError(f"{where}: satisfied_by_types must be candidates of rule {rule.id}")
+        reuse = ReuseGuarantee(frozenset(g.get("purpose_any") or []), frozenset(g.get("data_origin_not") or []), rule, sat)
+    return RuleTable(tuple(rules), tuple(guards), tuple(text_only), risks, ad, reuse)

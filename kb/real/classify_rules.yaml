@@ -60,3 +60,16 @@ ad_guarantee:
   purpose_any: [marketing]
   query_contains_any: [광고 문자, 홍보 문자, 광고 메일, 홍보 메일, 광고 메시지, 홍보 메시지, 광고성 정보, 광고성 문자, 마케팅 문자,
                        마케팅 메시지, 마케팅 메일, 광고를 보내, 광고를 전송, 홍보를 보내, 광고 푸시, 홍보 푸시, 광고 전송, 홍보 전송]
+
+# 재이용 보장(공통 단계, classify-v2.4 / v1.5): purpose가 purpose_any에 있고 data_origin이 data_origin_not에 없으면(미정 포함)
+# 보유 개인정보를 다른 목적에 다시 쓰는 요청이다 → 재이용 문제가 결과에 있어야 한다: rule(재이용 규칙 id)의 slot(purpose_relation)
+# 분기가 있거나, satisfied_by_types의 확정 쟁점(extra_purpose = 모델이 이미 목적 외로 봄)이 있으면 그대로. 둘 다 없으면 그 규칙의
+# 분기를 규칙이 추가(decided_by=rule). 확정 collect_use만 있는 것은 "원래 수집" 활동이라 재이용을 대신하지 못한다(e2e 2026-11-13:
+# 모델이 "주문 처리 목적으로 수집 [collect_use]" + "광고 문자 [ad_message]"만 내고 재이용 활동을 빠뜨림).
+# 인용 = 그 규칙 후보 유형(collect_use·extra_purpose)으로 태그된 입력 근거, 없으면 insufficient.
+# 검색 쪽 재이용 후보(kb/real/search_flags.reuse_candidate)와 같은 조건.
+reuse_guarantee:
+  purpose_any: [marketing, analytics]
+  data_origin_not: [third_party]
+  rule: reuse
+  satisfied_by_types: [extra_purpose]

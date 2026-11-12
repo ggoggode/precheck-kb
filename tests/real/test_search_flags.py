@@ -13,30 +13,37 @@ def ev(cid: str, cited: list[str]) -> Evidence:
                     status="current", published_date="2025-07-01", cited_articles=cited)
 
 
-def test_settings_v2_default_is_citation_expansion_only():
+def test_settings_v3_default_is_citation_expansion_cap1_core_first():
     d = SearchSettings()
-    assert (d.citation_expansion, d.term_expansion, d.hybrid) == (True, False, False) and d.label == "A"
+    assert (d.citation_expansion, d.term_expansion, d.hybrid, d.slot_enrichment) == (True, False, False, False)
+    assert d.core_first and d.injects and not d.tag_injection and not d.guide_injection and d.max_per_article == 1
+    assert d.label == "A+E2"
     assert SearchSettings.from_env({}) == d
+    # env overrides keep working: E2 off and the contract cap give v2.1 back
+    v21 = SearchSettings.from_env({"KB_SEARCH_CORE_FIRST": "false", "KB_SEARCH_MAX_PER_ARTICLE": "2"})
+    assert not v21.core_first and v21.max_per_article == 2 and v21.label == "A"
+    assert SearchSettings.v21() == SearchSettings(core_first=False, max_per_article=None) and SearchSettings.v21().label == "A"
     assert SearchSettings.baseline().label == "baseline" and not SearchSettings.baseline().any
+    assert not SearchSettings.baseline().core_first and SearchSettings.baseline().max_per_article is None
     off = SearchSettings.from_env({"KB_SEARCH_CITATION_EXPANSION": "false"})
     assert not off.any
     s = SearchSettings.from_env({"KB_SEARCH_HYBRID": "true", "KB_SEARCH_TERM_EXPANSION": "0"})
     assert (s.citation_expansion, s.term_expansion, s.hybrid) == (True, False, True)
-    assert s.label == "A+C" and s.fused
+    assert s.label == "A+C+E2" and s.fused
 
 
 def test_settings_slot_enrichment_flag_d_and_e_and_cap():
     s = SearchSettings.from_env({"KB_SEARCH_SLOT_ENRICHMENT": "true"})
-    assert s.slot_enrichment and s.label == "A+D" and s.fused and s.any
-    d_only = SearchSettings(citation_expansion=False, slot_enrichment=True)
+    assert s.slot_enrichment and s.label == "A+D+E2" and s.fused and s.any
+    d_only = SearchSettings.v21(citation_expansion=False, slot_enrichment=True)
     assert d_only.label == "D" and d_only.fused  # D fuses even without A
-    e = SearchSettings.from_env({"KB_SEARCH_TAG_INJECTION": "1", "KB_SEARCH_MAX_PER_ARTICLE": "1"})
+    e = SearchSettings.from_env({"KB_SEARCH_TAG_INJECTION": "1", "KB_SEARCH_MAX_PER_ARTICLE": "1", "KB_SEARCH_CORE_FIRST": "0"})
     assert e.tag_injection and e.max_per_article == 1 and e.label == "A+E"
-    assert SearchSettings().max_per_article is None and not SearchSettings().tag_injection
     e2 = SearchSettings.from_env({"KB_SEARCH_CORE_FIRST": "1", "KB_SEARCH_GUIDE_INJECTION": "true"})
     assert e2.core_first and e2.injects and not e2.tag_injection and e2.guide_injection and e2.label == "A+E2+G"
     assert SearchSettings(core_first=True, tag_injection=True).label == "A+E2"
-    assert not SearchSettings().injects and not SearchSettings().guide_injection and not SearchSettings().core_first
+    plain = SearchSettings.v21()
+    assert not plain.injects and not plain.guide_injection and not plain.core_first and plain.max_per_article is None
 
 
 def test_slot_candidate_types_follow_the_d2_mapping():
@@ -48,9 +55,17 @@ def test_slot_candidate_types_follow_the_d2_mapping():
     assert sc({"counterparty_use": "own_use"}) == []  # no issue_type → nothing
     assert sc({"issue_type": ["제공/위탁", "마케팅"]}) == ["provide", "entrust", "ad_message"]
     assert sc({"issue_type": ["마케팅"]}) == ["ad_message"]
-    assert sc({"issue_type": ["국외·AI"]}) == ["cross_border"] == sc({"counterparty": "foreign_vendor"})
+    assert sc({"issue_type": ["국외·AI"]}) == ["cross_border"]
     assert sc({"storage": "ai_training", "issue_type": ["제공/위탁"]}) == ["provide", "entrust"]  # provide once
-    assert sc({"counterparty": "foreign_vendor", "storage": "ai_training"}) == ["cross_border", "provide"]
+    # v3 (2026-11-13): a vendor counterparty implies provide + entrust even without issue_type 제공/위탁, so a SaaS
+    # request (issue_type 국외·AI only) gets the entrust core PIPA:26:1 and the provide core PIPA:17 injected
+    assert sc({"counterparty": "foreign_vendor"}) == ["provide", "entrust", "cross_border"]
+    assert sc({"counterparty": "domestic_vendor"}) == ["provide", "entrust"]
+    assert sc({"counterparty": "foreign_vendor", "storage": "ai_training"}) == ["provide", "entrust", "cross_border"]
+    for cp in ("internal_dept", "none", "unknown", None):
+        assert sc({"counterparty": cp}) == []
+    assert sc({"issue_type": ["국외·AI"], "counterparty": "foreign_vendor", "storage": "unknown"}) == \
+        ["provide", "entrust", "cross_border"]  # the SaaS gold slots
     # reuse candidate: purpose marketing/analytics on our own (or unknown-origin) data → collect_use + extra_purpose
     assert sc({"purpose": "marketing"}) == ["ad_message", "collect_use", "extra_purpose"]
     assert sc({"purpose": "analytics", "data_origin": "our_member"}) == ["collect_use", "extra_purpose"]
@@ -68,6 +83,8 @@ def test_core_articles_file_is_valid_and_covers_every_type():
         parts = k.split(":")
         assert 2 <= len(parts) <= 3 and parts[0].isupper() and parts[1].replace("-", "").isdigit(), k
     assert core.keys_for("entrust", reuse=False) == ["PIPA:26:1"]
+    assert core.keys_for("cross_border", reuse=False) == ["PIPA:28-8:1"]
+    assert core.keys_for("extra_purpose", reuse=False) == ["PIPA:18:1", "PIPA:18:2"]  # 18:1 rule, 18:2 exceptions
     assert core.keys_for("collect_use", reuse=False) == ["PIPA:15"]
     assert core.keys_for("collect_use", reuse=True) == ["PIPA:15", "PIPA_DECREE:14-2"]
 

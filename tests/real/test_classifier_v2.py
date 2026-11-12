@@ -57,7 +57,8 @@ def test_real_table_loads_and_prompt_uses_v2_schema():
     msgs, name, schema = clf.chat.calls[0]
     shown = clf.last_stats["evidences_shown"]
     assert name == "classify_v2" and schema == output_schema([f"E{i}" for i in range(1, shown + 1)])
-    assert msgs[0]["content"] == SYSTEM and PROMPT_VERSION == "classify-v2.3"
+    assert msgs[0]["content"] == SYSTEM and PROMPT_VERSION == "classify-v2.4"
+    assert t.reuse_guarantee and t.reuse_guarantee.rule.id == "reuse" and "analytics" in t.reuse_guarantee.purpose_any
     assert t.ad_guarantee and "마케팅" in t.ad_guarantee.issue_type_any and "광고 문자" in t.ad_guarantee.query_contains_any
     assert "vendor_training_use" not in SYSTEM and "foreign_vendor" in SYSTEM
     assert "[ad_message] 활동 하나로 따로" in SYSTEM and "근거 id(E1, E2, …)로만 인용" in SYSTEM
@@ -83,11 +84,69 @@ def test_branch_issues_from_the_same_rule_merge():
     assert transfer.reason == "첫 이유" and transfer.cited_chunk_ids == [LAW17, LAW26, GUIDE]
     assert transfer.evidence_strength == "strong" and transfer.decided_by == "rule"  # strength from the union
     assert branches(transfer) == [("counterparty_use", "delegated_only", "entrust"), ("counterparty_use", "own_use", "provide")]
-    # different rules never merge; guard branches merge by guard
+    # guard branches merge by guard + type
     o = out([act(["cross_border"], cites=(LAW26,), activity="국외 서버"), act(["cross_border"], cites=(LAW17,), activity="국외 업체")])
     clf, r = run(o, counterparty="domestic_vendor", storage="unknown")
     [i] = r.issues
     assert i.type is None and i.cited_chunk_ids == [LAW26, LAW17] and clf.last_stats["merged_branch_issues"] == 1
+
+
+def test_branch_issues_over_the_same_candidate_pair_merge_across_rules():
+    """v2.4: the SaaS shape — one [provide, entrust] activity on counterparty_use (null) and one on storage (unknown)
+    become ONE type=null issue whose branches keep both slots' conditions; citations union."""
+    o = out([act(["provide", "entrust"], cites=(LAW17,), slot="counterparty_use", activity="SaaS에 넘긴다", reason="첫"),
+             act(["provide", "entrust"], cites=(LAW26, GUIDE), slot="storage", activity="AI 학습에 쓸 수도", reason="둘")])
+    clf, r = run(o, counterparty="foreign_vendor", counterparty_use=None, storage="unknown")
+    [i] = r.issues
+    assert i.type is None and i.decided_by == "rule" and i.reason == "첫" and i.cited_chunk_ids == [LAW17, LAW26, GUIDE]
+    assert branches(i) == [("counterparty_use", "delegated_only", "entrust"), ("counterparty_use", "own_use", "provide"),
+                           ("storage", "ai_training", "provide"), ("storage", "domestic_no_train", "entrust")]
+    assert clf.last_stats["merged_branch_issues"] == 1
+    # a different pair never merges with it
+    o = out([act(["provide", "entrust"], cites=(LAW17,), slot="counterparty_use"),
+             act(["collect_use", "extra_purpose"], cites=(LAW15,), slot="purpose_relation")])
+    clf, r = run(o, counterparty_use="unknown")
+    assert len(r.issues) == 2 and clf.last_stats["merged_branch_issues"] == 0
+    # a resolved rule and a branching rule on the same pair stay apart (typed issue + branch issue)
+    o = out([act(["provide", "entrust"], cites=(LAW17,), slot="counterparty_use"),
+             act(["provide", "entrust"], cites=(LAW26,), slot="storage")])
+    _, r = run(o, counterparty_use="own_use", storage="unknown")
+    assert sorted((str(i.type), len(i.branches)) for i in r.issues) == [("None", 2), ("provide", 0)]
+
+
+def test_tail_reuse_guarantee_adds_purpose_relation_branch_by_rule():
+    """v2.4: purpose marketing/analytics on own (or unknown-origin) data with no reuse issue → the reuse rule's
+    purpose_relation branch is added by rule, citing the input evidences tagged collect_use / extra_purpose."""
+    reqs = [{"party": "provider", "code": "PIPA:15", "text": "수집 동의", "cited_chunk_ids": [LAW15]}]
+    o = out([act(["ad_message"], cites=(NET50,), activity="광고 문자")], reqs=reqs,
+            topics=["당초 수집 목적과의 관련성 근거 없음", "국외 이전 여부 근거 없음"])
+    clf, r = run(o, query="구매 이력을 분석해 맞춤형 광고 문자를 보낸다", purpose="marketing", data_origin=None)
+    assert [(i.type, i.decided_by) for i in r.issues] == [("ad_message", "llm"), (None, "rule")]
+    reuse = r.issues[1]
+    assert reuse.cited_chunk_ids == [LAW15] and reuse.evidence_strength == "moderate"  # LAW15 tagged collect_use
+    assert branches(reuse) == [("purpose_relation", "covered", "collect_use"), ("purpose_relation", "related", "collect_use"),
+                               ("purpose_relation", "unrelated", "extra_purpose")]
+    assert clf.last_stats["reuse_guaranteed"] == 1 and clf.last_stats["ad_guaranteed"] == 0
+    assert [lr.code for lr in r.legal_requirements] == ["PIPA:15"]  # kept: collect_use is now a branch type
+    assert [x.topic for x in r.insufficient] == ["국외 이전 여부 근거 없음"] and clf.last_stats["dropped_topics"] == 1
+    # not triggered: third-party data, or another purpose; not added twice when the model gave the reuse activity
+    clf, r = run(out([act(["ad_message"], cites=(NET50,))]), purpose="marketing", data_origin="third_party")
+    assert [i.type for i in r.issues] == ["ad_message"] and clf.last_stats["reuse_guaranteed"] == 0
+    clf, r = run(out([act(["ad_message"], cites=(NET50,))]), purpose="event")
+    assert clf.last_stats["reuse_guaranteed"] == 0
+    o = out([act(["ad_message"], cites=(NET50,)), act(["collect_use", "extra_purpose"], cites=(LAW15,), slot="purpose_relation")])
+    clf, r = run(o, purpose="analytics", data_origin="our_member")
+    assert len(r.issues) == 2 and clf.last_stats["reuse_guaranteed"] == 0
+    clf, r = run(out([act(["extra_purpose"], cites=(LAW15,))]), purpose="analytics")  # typed extra_purpose = decided
+    assert clf.last_stats["reuse_guaranteed"] == 0
+    # a typed collect_use alone is the ORIGINAL collection (e2e 2026-11-13 ads shape) → the branch is still added
+    o = out([act(["collect_use"], cites=(LAW15,), activity="주문 처리 목적으로 수집"), act(["ad_message"], cites=(NET50,))])
+    clf, r = run(o, purpose="marketing")
+    assert [i.type for i in r.issues] == ["collect_use", "ad_message", None] and clf.last_stats["reuse_guaranteed"] == 1
+    # no evidence tagged collect_use / extra_purpose → insufficient topic
+    clf, r = run(out([act(["ad_message"], cites=(NET50,))]), ids=(NET50, GUIDE), purpose="marketing")
+    assert clf.last_stats["reuse_guarantee_insufficient"] == 1
+    assert ("보유 개인정보의 재이용(수집 목적과의 관련성)", "no_evidence") in [(x.topic, x.reason) for x in r.insufficient]
 
 
 @pytest.mark.parametrize("value,expect_type", [("own_use", "provide"), ("delegated_only", "entrust")])
@@ -206,6 +265,10 @@ def test_invalid_activity_dropped_alone():
      "must be candidates"),
     ({"ad_guarantee": {"issue_type_any": ["광고"]}}, "issue_type has no value"),
     ({"ad_guarantee": {"purpose_any": ["ads"]}}, "no value"),
+    ({"reuse_guarantee": {"purpose_any": ["marketing"], "rule": "nope"}}, "not in rules"),
+    ({"reuse_guarantee": {"purpose_any": ["marketing"], "data_origin_not": ["mars"], "rule": "reuse"}}, "no value"),
+    ({"rules": [{"id": "reuse", "candidates": ["collect_use", "extra_purpose"], "slot": "purpose_relation", "map": {}}],
+      "reuse_guarantee": {"rule": "reuse", "satisfied_by_types": ["provide"]}}, "must be candidates"),
 ])
 def test_table_validation(tmp_path, patch, msg):
     p = tmp_path / "t.yaml"

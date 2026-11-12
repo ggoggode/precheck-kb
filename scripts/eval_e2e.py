@@ -1,8 +1,9 @@
 """End-to-end eval on data/eval/classify_gold.jsonl: query + slots → /search → simulated part-2 labels → /classify.
 
 Unlike eval_classify.py (which feeds each item's hand-picked `evidence_ids`), the classifier here sees exactly what
-the search contract returns for the item's query and slots (`service.search`, top_k_per_source=K, default v2.1
-settings; `--slot-enrichment` turns flag D on). Part-2 labels are simulated: is_valid = status == "current",
+the search contract returns for the item's query and slots (`service.search`, top_k_per_source=K). The retrieval
+variant is spelled out by flags: no flags = v2.1 (label `k3`); the v3 default (2026-11-13) = `--max-per-article 1
+--core-first` (label `k{N}+cap1+E2`); `--slot-enrichment` turns flag D on. Part-2 labels are simulated: is_valid = status == "current",
 binding = source_type in law/decree/notice (extra keys only; the contract reads is_valid).
 
 Per item (search once, classify --runs times):
@@ -26,7 +27,8 @@ Coverage counts `gold_article_keys` (required); `gold_article_keys_optional` is 
 `gold_chunk_keys` (paragraph level, draft) → `chunk_coverage` next to the article-level `coverage`.
 Offline by default: a query-embedding or LLM cache miss exits 2 before any paid call; --online allows them
 (--no-cache --runs N for stability runs, as in eval_classify.py). Results → data/eval/results/{stamp}_{label}_{model}.json
-with label e2e-<prompt_version>[+D].
+with label e2e-<prompt_version>-<variant>; the file is rewritten after every classify call (`partial: true` until the
+summary is written) and each item carries `raw_output`, so a crash after the paid calls never loses them.
 
 usage: .venv/bin/python scripts/eval_e2e.py [--k 3] [--max-per-article 1] [--slot-enrichment] [--tag-injection]
                                            [--search-only] [--runs N] [--no-cache] [--online] [--only ID]
@@ -197,7 +199,7 @@ def main(argv: list[str] | None = None) -> int:
                             int(os.environ.get("EMBED_DIM", "1536")), offline=not args.online)
     settings = SearchSettings(slot_enrichment=args.slot_enrichment, tag_injection=args.tag_injection,
                               core_first=args.core_first, guide_injection=args.guide_injection,
-                              max_per_article=args.max_per_article)  # A on (v2.1 default) ± variants
+                              max_per_article=args.max_per_article)  # A on + exactly the variant flags (no flags = v2.1)
     repo = PgRepository(os.environ["DATABASE_URL"], emb, settings)
     chat = None if args.search_only else ec.CachedChat(
         ec.CACHE, model, offline=not args.online, api_key=os.environ.get("OPENAI_API_KEY"),
@@ -253,6 +255,16 @@ def main(argv: list[str] | None = None) -> int:
                   f"with_slots@k{args.k}={sm['with_slots_k']['pipa17_rank']} (n={sm['with_slots_k']['n']})")
         print(f"→ {out.relative_to(ROOT)}")
         return 0
+    stamp = datetime.now().strftime("%Y-%m-%dT%H%M%S")
+    out = RESULTS / f"{stamp}_{label}_{model}.json"
+    header = {
+        "date": stamp[:10], "stamp": stamp, "label": label, "model": model, "prompt_version": cls.prompt_version,
+        "runs": args.runs, "no_cache": args.no_cache, "k": args.k, "variant": variant, "embed_model": emb.model,
+        "settings": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(settings).items()},
+        "gold": str(GOLD.relative_to(ROOT)), "kb": kb,
+        "searches": {i: {k: v for k, v in s.items() if k not in ("evidences", "labels")}
+                     | {"evidence_ids": [e.chunk_id for e in s["evidences"]], "labels": s["labels"]}
+                     for i, s in searches.items()}}
     for run_i, g in ((r, x) for r in range(args.runs) for x in gold):
         s = searches[g["id"]]
         req = ClassifyRequest(query=g["query"], slots=g["slots"], evidences_with_labels=s["labels"])
@@ -261,12 +273,8 @@ def main(argv: list[str] | None = None) -> int:
         input_ids = set(domain.citable_ids(req.evidences_with_labels))
         m = ec.score(g["expect"], result, rec.raw, input_ids)
         stats = dict(clf.last_stats)
-        items.append({"id": g["id"], "run": run_i, "metrics": m, "pass": ec.passed(m), "stats": stats,
-                      "signature": ec.signature(result),
-                      "decided_by_rule": sum(i.decided_by.value == "rule" for i in result.issues),
-                      "latency_ms": chat.last_latency_ms, "cost_usd": ec.cost_usd(model, stats["usage"]),
-                      "raw": rec.raw.model_dump(mode="json", by_alias=True),
-                      "result": result.model_dump(mode="json", by_alias=True)})
+        items.append(ec.item_record(g, run_i, result, rec, stats, m, chat.last_latency_ms, model))
+        ec.write_results(out, header, items, None)  # partial: a crash below keeps the paid calls
         print(f"[{run_i}] {g['id']:34} pass={ec.passed(m)} " + " ".join(
             f"{k}={v if isinstance(v, bool | int) or v is None else round(v, 2)}" for k, v in m.items())
             + "".join(f" {k}={stats[k]}" for k in ec.COUNTERS if stats.get(k)) + f" latency_ms={chat.last_latency_ms}")
@@ -279,19 +287,7 @@ def main(argv: list[str] | None = None) -> int:
                           "missing": searches[i]["missing"], "chunk_coverage": searches[i]["chunk_coverage"],
                           "chunk_missing": searches[i]["chunk_missing"]} for i, p in summary["per_item"].items()}
     sm = smoke(repo, next((g["slots"] for g in gold if g["id"] == SMOKE_SLOTS_ID), {}), 20)
-
-    stamp = datetime.now().strftime("%Y-%m-%dT%H%M%S")
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    out = RESULTS / f"{stamp}_{label}_{model}.json"
-    out.write_text(json.dumps({
-        "date": stamp[:10], "stamp": stamp, "label": label, "model": model, "prompt_version": cls.prompt_version,
-        "runs": args.runs, "no_cache": args.no_cache, "k": args.k, "variant": variant, "embed_model": emb.model,
-        "settings": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(settings).items()},
-        "gold": str(GOLD.relative_to(ROOT)), "kb": kb, "summary": summary, "smoke": sm,
-        "searches": {i: {k: v for k, v in s.items() if k not in ("evidences", "labels")}
-                     | {"evidence_ids": [e.chunk_id for e in s["evidences"]], "labels": s["labels"]}
-                     for i, s in searches.items()},
-        "items": items}, ensure_ascii=False, indent=1), encoding="utf-8")
+    ec.write_results(out, {**header, "smoke": sm}, items, summary)
     print(f"summary pass={summary['pass']}/{summary['n']} items_pass_all_runs={summary['items_pass_all_runs']} "
           f"coverage_mean={summary['coverage_mean']} chunk_coverage_mean={summary['chunk_coverage_mean']} "
           f"branch_consistency={summary['branch_consistency']} "

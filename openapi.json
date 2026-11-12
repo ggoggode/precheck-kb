@@ -1439,7 +1439,7 @@
     },
     "/search": {
       "post": {
-        "description": "근거 검색. status가 current·pending인 근거만 대상으로, filters.source_types로 거른 뒤 source_type별 검색 순위(벡터 검색 + 인용 확장의 RRF)로 top_k_per_source개를 고른다. law·decree는 한 조당 최대 2개이고, 넘치는 청크는 건너뛰어 다음 조로 채운다. 고른 근거 전체를 검색 순위 순으로 돌려주며, 동점이면 law > decree > notice > guide > qa > decision·dispute·precedent, 그다음 chunk_id 순이다. score는 질의와의 코사인 유사도라 응답이 score 순이 아닐 수 있다(인용 확장으로 들어온 조문은 score가 낮아도 앞에 올 수 있음). 판정하지 않는다(query_tags는 판정 결과가 아니다).",
+        "description": "근거 검색. status가 current·pending인 근거만 대상으로, filters.source_types로 거른 뒤 source_type별 검색 순위(벡터 검색 + 인용 확장의 RRF)로 top_k_per_source개를 고른다. law·decree는 한 조당 하나(실제 저장소 기본값, 검색 v3; 계약 상한은 2)이고, 넘치는 청크는 건너뛰어 다음 조로 채운다. slots가 있으면 슬롯이 가리키는 처리 유형의 핵심 조(data/tags/core.yaml)를 할당량 뒤에 보장하고 조 안에서는 핵심 항을 고른다. 고른 근거 전체를 검색 순위 순으로 돌려주며, 동점이면 law > decree > notice > guide > qa > decision·dispute·precedent, 그다음 chunk_id 순이다. score는 질의와의 코사인 유사도라 응답이 score 순이 아닐 수 있다(인용 확장으로 들어온 조문은 score가 낮아도 앞에 올 수 있음). 판정하지 않는다(query_tags는 판정 결과가 아니다).",
         "operationId": "search_search_post",
         "requestBody": {
           "content": {

@@ -29,8 +29,8 @@ class FakeChat:
         return ChatResult(content=json.dumps(self.out, ensure_ascii=False), model="fake", usage={})
 
 
-def act(cands, cites=(LAW17, LAW26), slot=None, activity="이전", reason="r"):
-    return {"activity": activity, "candidate_types": list(cands), "deciding_slot": slot,
+def act(cands, cites=(LAW17, LAW26), slot=None, activity="이전", reason="r", new_collection=False):
+    return {"activity": activity, "candidate_types": list(cands), "deciding_slot": slot, "new_collection": new_collection,
             "cited_chunk_ids": list(cites), "reason": reason}
 
 
@@ -57,7 +57,9 @@ def test_real_table_loads_and_prompt_uses_v2_schema():
     msgs, name, schema = clf.chat.calls[0]
     shown = clf.last_stats["evidences_shown"]
     assert name == "classify_v2" and schema == output_schema([f"E{i}" for i in range(1, shown + 1)])
-    assert msgs[0]["content"] == SYSTEM and PROMPT_VERSION == "classify-v2.5"
+    assert msgs[0]["content"] == SYSTEM and PROMPT_VERSION == "classify-v2.6"
+    assert "new_collection" in schema["properties"]["activities"]["items"]["properties"]
+    assert t.reuse_guarantee.counterparty_use_not == {"own_use"}
     assert t.cross_border_guarantee and t.cross_border_guarantee.type == "cross_border" \
         and t.cross_border_guarantee.slot_any == {"counterparty": {"foreign_vendor"}, "storage": {"foreign"}}
     assert t.reuse_guarantee and t.reuse_guarantee.rule.id == "reuse" and "analytics" in t.reuse_guarantee.purpose_any
@@ -149,6 +151,34 @@ def test_tail_reuse_guarantee_adds_purpose_relation_branch_by_rule():
     clf, r = run(out([act(["ad_message"], cites=(NET50,))]), ids=(NET50, GUIDE), purpose="marketing")
     assert clf.last_stats["reuse_guarantee_insufficient"] == 1
     assert ("보유 개인정보의 재이용(수집 목적과의 관련성)", "no_evidence") in [(x.topic, x.reason) for x in r.insufficient]
+
+
+def test_original_collection_of_held_data_is_dropped_v26():
+    """v2.6 policy: a lone collect_use activity with data_origin=our_member and new_collection=false is the original
+    collection → dropped (counted); a new collection (flag true) or data_origin ≠ our_member keeps it."""
+    o = out([act(["collect_use"], cites=(LAW15,), activity="회원 연락처를 수집한다"),
+             act(["provide", "entrust"], slot="counterparty_use")])
+    clf, r = run(o, data_origin="our_member", counterparty_use="delegated_only")
+    assert [(i.type, i.decided_by) for i in r.issues] == [("entrust", "rule")] and clf.last_stats["dropped_original_collection"] == 1
+    clf, r = run(o, data_origin=None, counterparty_use="delegated_only")
+    assert [i.type for i in r.issues] == ["collect_use", "entrust"] and clf.last_stats["dropped_original_collection"] == 0
+    o2 = out([act(["collect_use"], cites=(LAW15,), activity="응모 폼으로 정보를 새로 받는다", new_collection=True)])
+    clf, r = run(o2, data_origin="our_member")
+    assert [i.type for i in r.issues] == ["collect_use"] and clf.last_stats["dropped_original_collection"] == 0
+    # the reuse pair is a branch, never dropped; everything dropped → insufficient_evidence
+    o3 = out([act(["collect_use", "extra_purpose"], cites=(LAW15,), slot="purpose_relation")])
+    clf, r = run(o3, data_origin="our_member", purpose="analytics")
+    assert [i.type for i in r.issues] == [None]
+    clf, r = run(out([act(["collect_use"], cites=(LAW15,))]), data_origin="our_member")
+    assert r.status == "insufficient_evidence" and clf.last_stats["dropped_original_collection"] == 1
+
+
+def test_reuse_guarantee_skips_own_use_provision_v26():
+    o = out([act(["provide", "entrust"], slot="counterparty_use"), act(["ad_message"], cites=(NET50,))])
+    clf, r = run(o, purpose="marketing", data_origin="our_member", counterparty_use="own_use")
+    assert [i.type for i in r.issues] == ["provide", "ad_message"] and clf.last_stats["reuse_guaranteed"] == 0
+    clf, r = run(o, purpose="marketing", data_origin="our_member", counterparty_use="delegated_only")
+    assert [i.type for i in r.issues] == ["entrust", "ad_message", None] and clf.last_stats["reuse_guaranteed"] == 1
 
 
 LAW28 = {"chunk_id": "PIPA:28-8:1@v2023-09-15", "text": "국외 이전", "source_type": "law", "article_key": "PIPA:28-8:1",
@@ -295,6 +325,8 @@ def test_invalid_activity_dropped_alone():
     ({"ad_guarantee": {"purpose_any": ["ads"]}}, "no value"),
     ({"reuse_guarantee": {"purpose_any": ["marketing"], "rule": "nope"}}, "not in rules"),
     ({"cross_border_guarantee": {"slot_any": {"counterparty": ["mars"]}}}, "no value"),
+    ({"rules": [{"id": "reuse", "candidates": ["collect_use", "extra_purpose"], "slot": "purpose_relation", "map": {"covered": "collect_use"}}],
+      "reuse_guarantee": {"purpose_any": ["marketing"], "rule": "reuse", "counterparty_use_not": ["mars"]}}, "no value"),
     ({"cross_border_guarantee": {"slot_any": {}}}, "at least one slot"),
     ({"reuse_guarantee": {"purpose_any": ["marketing"], "data_origin_not": ["mars"], "rule": "reuse"}}, "no value"),
     ({"rules": [{"id": "reuse", "candidates": ["collect_use", "extra_purpose"], "slot": "purpose_relation", "map": {}}],

@@ -64,9 +64,11 @@ class ReuseGuarantee:
     data_origin_not: frozenset[str]
     rule: Rule
     satisfied_by_types: frozenset[ProcessingType]
+    counterparty_use_not: frozenset[str] = frozenset()  # v2.6 / v1.7: own_use provision is the recipient's marketing
 
     def triggered(self, slots: dict) -> bool:
-        return slots.get("purpose") in self.purpose_any and slots.get("data_origin") not in self.data_origin_not
+        return slots.get("purpose") in self.purpose_any and slots.get("data_origin") not in self.data_origin_not \
+            and slots.get("counterparty_use") not in self.counterparty_use_not
 
     def satisfied(self, issues) -> bool:
         return any(self.rule.slot in b.if_ for i in issues for b in i.branches) or \
@@ -177,7 +179,9 @@ def load(path: Path = RULES_PATH) -> RuleTable:
         sat = _types(where, g.get("satisfied_by_types") or [])
         if not sat <= rule.candidates:
             raise ValueError(f"{where}: satisfied_by_types must be candidates of rule {rule.id}")
-        reuse = ReuseGuarantee(frozenset(g.get("purpose_any") or []), frozenset(g.get("data_origin_not") or []), rule, sat)
+        _check_slot(where, "counterparty_use", g.get("counterparty_use_not") or [])
+        reuse = ReuseGuarantee(frozenset(g.get("purpose_any") or []), frozenset(g.get("data_origin_not") or []), rule, sat,
+                               frozenset(g.get("counterparty_use_not") or []))
     cross = None
     if (c := data.get("cross_border_guarantee")) is not None:
         where = f"{path.name}:cross_border_guarantee"

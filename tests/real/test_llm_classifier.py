@@ -318,7 +318,7 @@ def test_classifier_mode_unknown_fails(fresh_deps):
 
 def test_prompt_v11_has_glossary_and_party_tags():
     from kb.real import slot_glossary
-    assert "classify-v1.6" == __import__("kb.real.classify_prompt", fromlist=["x"]).PROMPT_VERSION
+    assert "classify-v1.7" == __import__("kb.real.classify_prompt", fromlist=["x"]).PROMPT_VERSION
     assert slot_glossary.render() in SYSTEM and "{SLOT_GLOSSARY}" not in SYSTEM
     assert "ad_message 쟁점 하나로 따로" in SYSTEM and "근거 id(E1, E2, …)로만 인용" in SYSTEM  # ads own issue; aliases
     for key in ("counterparty_use", "counterparty", "storage", "purpose", "data_items", "data_origin"):
@@ -342,6 +342,8 @@ def test_tail_reuse_guarantee_for_v1():
     assert all(list(b.if_) == ["purpose_relation"] for b in r.issues[1].branches)
     clf, r = run(o, req({"purpose": "analytics", "data_origin": "third_party"}, ids=(LAW15, LAW17)))
     assert [i.type for i in r.issues] == ["ad_message"] and clf.last_stats["reuse_guaranteed"] == 0
+    clf, r = run(o, req({"purpose": "marketing", "data_origin": "our_member", "counterparty_use": "own_use"}, ids=(LAW15, LAW17)))
+    assert [i.type for i in r.issues] == ["ad_message"] and clf.last_stats["reuse_guaranteed"] == 0  # v1.7: own_use skip
 
 
 def test_tail_cross_border_guarantee_for_v1():

@@ -9,7 +9,9 @@ Post-processing, in order (all deterministic):
         decided_by=rule; else branch_slot undetermined → type=null + branch {branch_slot: branch_value} (rule);
         else dropped
      c. one candidate left → issue, decided_by=llm (single_candidate_on_unknown_slot when the activity named an
-        undetermined deciding_slot and the type belongs to some rule)
+        undetermined deciding_slot and the type belongs to some rule). v2.6: a lone collect_use with
+        data_origin=our_member and new_collection=false is the original collection of held data → dropped
+        (dropped_original_collection; docs/human/07-classify-policy.md)
      d. ≥2 left → rule with the same candidate set: by deciding_slot, else the only rule whose slot is determined,
         else the only rule. Determined slot value in map (and not always_branch) → that type; otherwise type=null +
         branches over the map. decided_by=rule. No rule → insufficient(no_evidence, topic=activity), table_unmatched
@@ -51,6 +53,7 @@ class Activity:
     deciding_slot: str | None
     cited: list[str]
     reason: str
+    new_collection: bool = False
 
 
 class LLMClassifierV2(LLMClassifier):
@@ -70,7 +73,8 @@ class LLMClassifierV2(LLMClassifier):
         slot = d.get("deciding_slot")
         if slot is not None and slot not in slot_glossary.all_branch_slots():
             raise ValueError(f"unknown deciding_slot {slot}")
-        return Activity(str(d["activity"]).strip(), cands, slot, self.cites(d), str(d["reason"]).strip())
+        return Activity(str(d["activity"]).strip(), cands, slot, self.cites(d), str(d["reason"]).strip(),
+                        bool(d.get("new_collection", False)))
 
     def _issue_of(self, a: Activity, type_, decided_by: DecidedBy, branches=()) -> Issue:
         return Issue(type=type_, reason=a.reason or a.activity, decided_by=decided_by, cited_chunk_ids=list(a.cited),
@@ -80,7 +84,7 @@ class LLMClassifierV2(LLMClassifier):
         st = self.last_stats
         st.setdefault("dropped", {})
         for k in ("decided_by_rule", "table_unmatched", "guard_dropped", "single_candidate_on_unknown_slot",
-                  "dropped_topics", "merged_branch_issues"):
+                  "dropped_topics", "merged_branch_issues", "dropped_original_collection"):
             st[k] = 0
         self._aliases = alias_map(views)
         slots = dict(req.slots)
@@ -123,6 +127,9 @@ class LLMClassifierV2(LLMClassifier):
                     st["guard_dropped"] += len(hit)
             if len(cands) == 1:
                 t = cands[0]
+                if t == ProcessingType.collect_use and slots.get("data_origin") == "our_member" and not a.new_collection:
+                    st["dropped_original_collection"] += 1  # v2.6 policy: the original collection of held data is no issue
+                    continue
                 if len(a.candidates) == 1 and a.deciding_slot and t in rule_types \
                         and not slot_glossary.is_determined(slots, a.deciding_slot):
                     st["single_candidate_on_unknown_slot"] += 1

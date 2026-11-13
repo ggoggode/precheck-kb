@@ -20,7 +20,7 @@ PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점
 | 엔드포인트 | 상태 (2026-11-13, 최종 라운드) |
 |---|---|
 | `POST /search` | 실제. Postgres + pgvector, 993개 청크(개인정보보호법·시행령·정보통신망법 제50조대·통합 안내서·스팸 안내서·질의응답집·대법원 2016도13263). 검색 **v3.1** = 벡터 + 인용 확장(RRF) + 법령·시행령 **조당 1청크** + slots가 가리키는 처리 유형의 **핵심 조 보장**(`data/tags/core.yaml`, 할당량 뒤에 덧붙임; 핵심 **항**이 여럿인 조는 그 항을 모두 넣음) |
-| `POST /classify` | 실제 (`CLASSIFIER_MODE=llm`). 기본 계열 v2 = LLM이 활동·후보 유형·결정 슬롯을 내고, 판정표(`kb/real/classify_rules.yaml`)가 슬롯 값으로 유형·분기를 결정 + 결정적 후처리. 프롬프트 `classify-v2.5`, 모델 `gpt-4.1-mini`. `CLASSIFIER_MODE`를 지정하지 않으면 **고정 예시 응답** |
+| `POST /classify` | 실제 (`CLASSIFIER_MODE=llm`). 기본 계열 v2 = LLM이 활동·후보 유형·결정 슬롯을 내고, 판정표(`kb/real/classify_rules.yaml`)가 슬롯 값으로 유형·분기를 결정 + 결정적 후처리. 프롬프트 `classify-v2.6`, 모델 `gpt-4.1-mini`. `CLASSIFIER_MODE`를 지정하지 않으면 **고정 예시 응답** |
 | `GET /kb/chunks/{chunk_id}` | 실제 |
 | `GET /kb/chunks/{chunk_id}/related` | 실제, **[provisional]** 형식이 바뀔 수 있음 (법령·시행령 청크만 결과가 있음) |
 | `GET /kb/articles/{article_key}/history` | 실제, **[provisional]**. 법령 판이 하나씩이라 지금은 사실상 1건 |
@@ -28,7 +28,7 @@ PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점
 | `POST /kb/documents`, `POST /kb/laws/sync`, `GET /kb/jobs/{job_id}` | **고정 예시 응답** (적재는 `python -m ingest`로 한다) |
 | `GET /health` | 실제 |
 
-판정 품질(개발 문항 7 × 3회, gpt-4.1-mini, classify-v2.5): 고정 근거 20/21 통과, 질의+slots → /search(v3.1, k=3) → /classify 엔드투엔드 21/21, 근거 밖 인용 0. 개발 문항은 튜닝에 쓰였고, 별도 홀드아웃 6문항(사용자 gold, 부수 유형 불허)은 한 번만 실행해 3/18 — 실패는 모두 모델이 "원래 수집"을 확정 `collect_use` 쟁점으로 함께 내는 것(금지 유형·위험·요구사항·인용은 18/18). 즉 **/classify는 보통 수집·이용(collect_use) 쟁점을 함께 돌려준다**고 보고 읽어야 한다. 수치는 `docs/human/experiments.md` "최종 라운드".
+판정 품질(개발 문항 7 × 3회, gpt-4.1-mini, classify-v2.6): 고정 근거 21/21, 질의+slots → /search(v3.1, k=3) → /classify 엔드투엔드 21/21, 근거 밖 인용 0. 개발 문항은 튜닝에 쓰였다. 별도 홀드아웃-1(6문항, 사용자 gold)은 classify-v2.5로 한 번만 실행해 **3/18**(공식) — 실패는 모두 모델이 보유 정보의 "원래 수집"을 확정 `collect_use` 쟁점으로 낸 것 → 이후 **쟁점 정책**(아래 §4, `docs/human/07-classify-policy.md`)을 정하고 v2.6에서 고쳤다(같은 문항 재실행 12/18은 튜닝 뒤라 홀드아웃 성능이 아님). 수치는 `docs/human/experiments.md`.
 
 ## 2. 실행
 
@@ -224,6 +224,7 @@ cited_ok = {a for e in evidences for a in e.cited_articles} <= set(amended_map) 
 - `evidence_strength`는 남은 인용 근거의 source_type으로 다시 계산한다: strong = 법령 + (안내서|사례), moderate = 법령만 | 안내서 + 사례, weak = 사례나 QA만.
 
 ### /classify 결과 읽기 (3번)
+- **쟁점(issues) = 이 요청으로 새로 수행하는 처리 활동**(정책 2026-11-13, `docs/human/07-classify-policy.md`). 이미 보유한 개인정보의 **원래 수집은 쟁점이 아니다**: `data_origin=our_member`이고 요청에 새 수집이 없으면 `collect_use` 확정 쟁점은 나오지 않는다(모델이 내면 1번이 지운다). `collect_use`가 나오는 경우는 (1) 요청이 개인정보를 **새로 모을 때**(응모 폼·가입 폼 등), (2) `purpose_relation` 분기가 3번에서 collect_use로 확정될 때뿐이다. 규칙이 추가하는 보장 쟁점(광고·재이용·국외 이전)도 같은 틀이고, 재이용 보장은 상대가 자기 목적으로 쓰는 제공(`counterparty_use=own_use`)에서는 걸리지 않는다.
 - `type`이 있고 `branches: []` → 확정된 처리 유형.
 - **`type: null` + `branches`** → **조건부**. `branches[i].if`는 `{슬롯: 값}` 하나이고, 그 값일 때 `type`이 된다. 분기 슬롯은 요청 slots에서 미정(null/"unknown")이던 것이다. 값이 정해지면 다시 `/classify`를 불러도 되고(같은 근거, 슬롯만 채움), 3번이 분기표로 직접 풀어도 된다.
 - **`purpose_relation`** (당초 수집 목적과의 관련성: `covered` | `related` | `unrelated`)은 2번 슬롯에 없는 판정 내부 슬롯이라 **항상 분기로 남는다**. 3번이 사내 자료로 확정한다. (`purchase_history_ads` fixture)
@@ -240,7 +241,7 @@ cited_ok = {a for e in evidences for a in e.cited_articles} <= set(amended_map) 
 
 ## 5. 공유 fixture 사용법
 
-`tests/fixtures/shared/{scenario}.{search,classify}.json`, 시나리오 4개: `card_co_unknown`(카드사, counterparty_use=unknown), `card_co_own_use`(같은 질의, own_use), `saas_chatbot_overseas`, `purchase_history_ads`. 실제 KB(검색 v3.1)와 실제 LLM 판정(classify-v2.5, gpt-4.1-mini)의 HTTP 응답 그대로다(2026-11-13 최종 라운드에 재생성).
+`tests/fixtures/shared/{scenario}.{search,classify}.json`, 시나리오 4개: `card_co_unknown`(카드사, counterparty_use=unknown), `card_co_own_use`(같은 질의, own_use), `saas_chatbot_overseas`, `purchase_history_ads`. 실제 KB(검색 v3.1)와 실제 LLM 판정(classify-v2.5, gpt-4.1-mini)의 HTTP 응답 그대로다(2026-11-13 재생성; **classify-v2.6 응답으로는 아직 재생성하지 않음** — 쟁점 모양은 같고, 보유 정보의 원래 수집 `collect_use` 쟁점이 v2.6에서는 나오지 않는다는 점만 다르다).
 
 ```json
 {"scenario": "card_co_unknown", "gold_id": "SCN:counterparty_unknown", "endpoint": "POST /classify",

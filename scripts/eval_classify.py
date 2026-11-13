@@ -194,7 +194,7 @@ def score(expect: dict, result, raw, input_ids: set[str]) -> dict:
 COUNTERS = ("table_unmatched", "single_candidate_on_unknown_slot", "guard_dropped", "dropped_requirements",
             "dropped_risks", "added_risks", "dropped_topics", "merged_branch_issues", "party_overrides", "ad_guaranteed",
             "ad_guarantee_insufficient", "reuse_guaranteed", "reuse_guarantee_insufficient",
-            "cross_border_guaranteed", "cross_border_guarantee_insufficient")
+            "cross_border_guaranteed", "cross_border_guarantee_insufficient", "dropped_original_collection")
 
 
 def gold_rel(path: Path) -> str:

@@ -174,3 +174,6 @@ def test_append_reserved_skips_picked_chunks_and_articles():
     out = append_reserved(picked, reserved)
     assert [e.chunk_id for e in out] == ["PIPA:26:5@v1", "G:1", "PIPA:17@v1", "PIPA:15@v1"]
     assert append_reserved(picked, []) == picked
+    # v3.1: exempt chunks (core paragraph keys) enter although their 조 is already picked; a picked chunk never twice
+    out = append_reserved(picked, reserved, exempt={"PIPA:26:1@v1", "PIPA:26:5@v1"})
+    assert [e.chunk_id for e in out] == ["PIPA:26:5@v1", "G:1", "PIPA:26:1@v1", "PIPA:17@v1", "PIPA:15@v1"]

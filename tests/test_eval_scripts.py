@@ -207,7 +207,7 @@ def test_cached_chat_online_caches_by_request_body(tmp_path, monkeypatch):
 
 
 def test_classify_score():
-    from schemas import Branch, ClassifyResult
+    from schemas import Branch, ClassifyResult, Issue
     res = ClassifyResult.model_validate({"status": "ok", "risk_factors": ["recipient_own_purpose"], "issues": [
         {"type": "collect_use", "reason": "r", "decided_by": "llm", "cited_chunk_ids": ["A"], "evidence_strength": "weak"},
         {"type": None, "reason": "r", "decided_by": "llm", "cited_chunk_ids": ["A"], "evidence_strength": "weak",
@@ -237,6 +237,20 @@ def test_classify_score():
     expect["branch"]["allowed_slots"] = ["other"]
     m3 = ec.score(expect, res, raw, {"A"})
     assert m3["branch_ok"] is True and m3["branch_exact"] is True
+    # holdout extension: any_slot + types (the issue may hang on one or several of the slots), secondary_slots
+    # (an extra unresolved issue on those slots is allowed, not required)
+    expect["branch"] = {"any_slot": ["s", "other"], "types": ["entrust", "provide"]}
+    m4 = ec.score(expect, res, raw, {"A"})
+    assert m4["branch_ok"] is True and m4["branch_exact"] is True
+    assert ec.score({**expect, "branch": {"any_slot": ["other"], "types": ["entrust", "provide"]}}, res, raw, {"A"})["branch_ok"] is False
+    assert ec.score({**expect, "branch": {"any_slot": ["s", "other"], "types": ["entrust"]}}, res, raw, {"A"})["branch_ok"] is False
+    res.issues.append(Issue(type=None, reason="r", decided_by="rule", cited_chunk_ids=["A"], evidence_strength="weak",
+                            branches=[Branch.model_validate({"if": {"purpose_relation": "covered"}, "type": "collect_use"})]))
+    assert ec.score(expect, res, raw, {"A"})["branch_ok"] is False  # two unresolved issues
+    expect["branch"]["secondary_slots"] = ["purpose_relation"]
+    assert ec.score(expect, res, raw, {"A"})["branch_ok"] is True
+    res.issues.pop()
+    assert ec.score(expect, res, raw, {"A"})["branch_ok"] is True  # secondary is allowed, not required
     assert ec.cost_usd("gpt-4.1-mini", {"prompt_tokens": 1_000_000, "completion_tokens": 0}) == 0.4
     assert ec.cost_usd("unknown-model", {}) is None
 

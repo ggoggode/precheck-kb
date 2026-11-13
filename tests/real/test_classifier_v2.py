@@ -57,7 +57,9 @@ def test_real_table_loads_and_prompt_uses_v2_schema():
     msgs, name, schema = clf.chat.calls[0]
     shown = clf.last_stats["evidences_shown"]
     assert name == "classify_v2" and schema == output_schema([f"E{i}" for i in range(1, shown + 1)])
-    assert msgs[0]["content"] == SYSTEM and PROMPT_VERSION == "classify-v2.4"
+    assert msgs[0]["content"] == SYSTEM and PROMPT_VERSION == "classify-v2.5"
+    assert t.cross_border_guarantee and t.cross_border_guarantee.type == "cross_border" \
+        and t.cross_border_guarantee.slot_any == {"counterparty": {"foreign_vendor"}, "storage": {"foreign"}}
     assert t.reuse_guarantee and t.reuse_guarantee.rule.id == "reuse" and "analytics" in t.reuse_guarantee.purpose_any
     assert t.ad_guarantee and "마케팅" in t.ad_guarantee.issue_type_any and "광고 문자" in t.ad_guarantee.query_contains_any
     assert "vendor_training_use" not in SYSTEM and "foreign_vendor" in SYSTEM
@@ -147,6 +149,32 @@ def test_tail_reuse_guarantee_adds_purpose_relation_branch_by_rule():
     clf, r = run(out([act(["ad_message"], cites=(NET50,))]), ids=(NET50, GUIDE), purpose="marketing")
     assert clf.last_stats["reuse_guarantee_insufficient"] == 1
     assert ("보유 개인정보의 재이용(수집 목적과의 관련성)", "no_evidence") in [(x.topic, x.reason) for x in r.insufficient]
+
+
+LAW28 = {"chunk_id": "PIPA:28-8:1@v2023-09-15", "text": "국외 이전", "source_type": "law", "article_key": "PIPA:28-8:1",
+         "processing_types": ["cross_border"], "obligated_parties": ["provider"], "status": "current"}
+
+
+def test_tail_cross_border_guarantee_adds_typed_issue_by_rule():
+    """v2.5: counterparty=foreign_vendor or storage=foreign with no cross_border issue → a typed cross_border issue is
+    added by rule, citing the input evidences tagged cross_border (the core PIPA:28-8:1 when /search injected it)."""
+    o = out([act(["provide", "entrust"], cites=(LAW17, LAW26), slot="counterparty_use", activity="SaaS 처리")])
+    clf, r = run(o, ids=(LAW15, LAW17, LAW26, LAW28), counterparty="foreign_vendor", storage="unknown")
+    assert [(i.type, i.decided_by) for i in r.issues] == [(None, "rule"), ("cross_border", "rule")]
+    assert r.issues[1].cited_chunk_ids == [LAW28["chunk_id"]] and r.issues[1].evidence_strength == "moderate"
+    assert clf.last_stats["cross_border_guaranteed"] == 1
+    clf, r = run(o, ids=(LAW15, LAW17, LAW26, LAW28), counterparty="domestic_vendor", storage="foreign")
+    assert [i.type for i in r.issues][-1] == "cross_border" and clf.last_stats["cross_border_guaranteed"] == 1
+    # not triggered (domestic vendor, storage unknown); not added twice when the model gave it (guard resolves it)
+    clf, r = run(o, ids=(LAW15, LAW17, LAW26, LAW28), counterparty="domestic_vendor")
+    assert [i.type for i in r.issues] == [None] and clf.last_stats["cross_border_guaranteed"] == 0
+    o2 = out([act(["cross_border"], cites=(LAW28["chunk_id"],), activity="국외 이전")])
+    clf, r = run(o2, ids=(LAW15, LAW17, LAW26, LAW28), counterparty="foreign_vendor")
+    assert [(i.type, i.decided_by) for i in r.issues] == [("cross_border", "rule")] and clf.last_stats["cross_border_guaranteed"] == 0
+    # no evidence tagged cross_border → insufficient topic
+    clf, r = run(o, counterparty="foreign_vendor")
+    assert clf.last_stats["cross_border_guarantee_insufficient"] == 1
+    assert ("개인정보의 국외 이전", "no_evidence") in [(x.topic, x.reason) for x in r.insufficient]
 
 
 @pytest.mark.parametrize("value,expect_type", [("own_use", "provide"), ("delegated_only", "entrust")])
@@ -266,6 +294,8 @@ def test_invalid_activity_dropped_alone():
     ({"ad_guarantee": {"issue_type_any": ["광고"]}}, "issue_type has no value"),
     ({"ad_guarantee": {"purpose_any": ["ads"]}}, "no value"),
     ({"reuse_guarantee": {"purpose_any": ["marketing"], "rule": "nope"}}, "not in rules"),
+    ({"cross_border_guarantee": {"slot_any": {"counterparty": ["mars"]}}}, "no value"),
+    ({"cross_border_guarantee": {"slot_any": {}}}, "at least one slot"),
     ({"reuse_guarantee": {"purpose_any": ["marketing"], "data_origin_not": ["mars"], "rule": "reuse"}}, "no value"),
     ({"rules": [{"id": "reuse", "candidates": ["collect_use", "extra_purpose"], "slot": "purpose_relation", "map": {}}],
       "reuse_guarantee": {"rule": "reuse", "satisfied_by_types": ["provide"]}}, "must be candidates"),

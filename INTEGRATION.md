@@ -17,10 +17,10 @@
 
 PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점검 도우미다. 1번 파트는 **공개 법령·안내서·사례 KB**에서 근거를 찾고(`/search`), 근거를 읽어 처리 유형·이탈 요인·법적 요구사항·분기를 판정한다(`/classify`). 1번은 **가능/불가를 말하지 않는다**. 그 판단은 3번 소관이다. KB에는 사내 문서가 없다(사내 문서는 3번 DB).
 
-| 엔드포인트 | 상태 (2026-11-13) |
+| 엔드포인트 | 상태 (2026-11-13, 최종 라운드) |
 |---|---|
-| `POST /search` | 실제. Postgres + pgvector, 993개 청크(개인정보보호법·시행령·정보통신망법 제50조대·통합 안내서·스팸 안내서·질의응답집·대법원 2016도13263). 검색 **v3** = 벡터 + 인용 확장(RRF) + 법령·시행령 **조당 1청크** + slots가 가리키는 처리 유형의 **핵심 조 보장**(`data/tags/core.yaml`, 할당량 뒤에 덧붙임) |
-| `POST /classify` | 실제 (`CLASSIFIER_MODE=llm`). 기본 계열 v2 = LLM이 활동·후보 유형·결정 슬롯을 내고, 판정표(`kb/real/classify_rules.yaml`)가 슬롯 값으로 유형·분기를 결정 + 결정적 후처리. 프롬프트 `classify-v2.4`, 모델 `gpt-4.1-mini`. `CLASSIFIER_MODE`를 지정하지 않으면 **고정 예시 응답** |
+| `POST /search` | 실제. Postgres + pgvector, 993개 청크(개인정보보호법·시행령·정보통신망법 제50조대·통합 안내서·스팸 안내서·질의응답집·대법원 2016도13263). 검색 **v3.1** = 벡터 + 인용 확장(RRF) + 법령·시행령 **조당 1청크** + slots가 가리키는 처리 유형의 **핵심 조 보장**(`data/tags/core.yaml`, 할당량 뒤에 덧붙임; 핵심 **항**이 여럿인 조는 그 항을 모두 넣음) |
+| `POST /classify` | 실제 (`CLASSIFIER_MODE=llm`). 기본 계열 v2 = LLM이 활동·후보 유형·결정 슬롯을 내고, 판정표(`kb/real/classify_rules.yaml`)가 슬롯 값으로 유형·분기를 결정 + 결정적 후처리. 프롬프트 `classify-v2.5`, 모델 `gpt-4.1-mini`. `CLASSIFIER_MODE`를 지정하지 않으면 **고정 예시 응답** |
 | `GET /kb/chunks/{chunk_id}` | 실제 |
 | `GET /kb/chunks/{chunk_id}/related` | 실제, **[provisional]** 형식이 바뀔 수 있음 (법령·시행령 청크만 결과가 있음) |
 | `GET /kb/articles/{article_key}/history` | 실제, **[provisional]**. 법령 판이 하나씩이라 지금은 사실상 1건 |
@@ -28,7 +28,7 @@ PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점
 | `POST /kb/documents`, `POST /kb/laws/sync`, `GET /kb/jobs/{job_id}` | **고정 예시 응답** (적재는 `python -m ingest`로 한다) |
 | `GET /health` | 실제 |
 
-판정 품질(gold 7문항 × 3회, gpt-4.1-mini, classify-v2.4): 고정 근거 21/21 통과, 질의+slots → /search(v3, k=3) → /classify 엔드투엔드 19/21, 근거 밖 인용 0. 자세한 수치는 `docs/human/experiments.md`.
+판정 품질(개발 문항 7 × 3회, gpt-4.1-mini, classify-v2.5): 고정 근거 20/21 통과, 질의+slots → /search(v3.1, k=3) → /classify 엔드투엔드 21/21, 근거 밖 인용 0. 개발 문항은 튜닝에 쓰였고, 별도 홀드아웃 6문항(사용자 gold, 부수 유형 불허)은 한 번만 실행해 3/18 — 실패는 모두 모델이 "원래 수집"을 확정 `collect_use` 쟁점으로 함께 내는 것(금지 유형·위험·요구사항·인용은 18/18). 즉 **/classify는 보통 수집·이용(collect_use) 쟁점을 함께 돌려준다**고 보고 읽어야 한다. 수치는 `docs/human/experiments.md` "최종 라운드".
 
 ## 2. 실행
 
@@ -70,7 +70,7 @@ make docker-run
 }
 ```
 - `slots`: 2번의 Slots를 `model_dump()`한 dict를 그대로 넣는다. **v3부터 검색이 slots를 쓴다**: 슬롯이 가리키는 처리 유형(issue_type 제공/위탁 또는 counterparty가 업체 → 제공·위탁, 마케팅 또는 purpose=marketing → 광고, 국외·AI 또는 해외 업체 → 국외 이전, purpose가 마케팅·분석이고 data_origin이 타사 아님 → 수집·이용/목적 외 이용)의 핵심 조(예 PIPA:17·26:1·28-8:1·NETWORK_ACT:50·15·18:1)를 할당량 뒤에 보장하고, 한 조 안에서는 그 유형에 맞는 항을 고른다. slots를 비우면 보장 없이 순위대로만 나온다.
-- `top_k_per_source`: 1~20, 기본 3. source_type마다 이 수만큼 고르므로 응답은 보통 `top_k × source_type 수`개 + 보장된 핵심 조(위 요청은 15 + 2 = 17개). **`/classify` 입력용으로는 5를 권장한다**(7문항 평가: k=3 조 커버리지 0.893, k=5 1.000; 근거 17개 → 27개로 판정 비용 1.6배).
+- `top_k_per_source`: 1~20, 기본 3. source_type마다 이 수만큼 고르므로 응답은 보통 `top_k × source_type 수`개 + 보장된 핵심 조(위 요청은 15 + 2 = 17개; 핵심 항이 둘인 조(PIPA:18:1·18:2)가 걸리면 +1). **`/classify` 입력용으로는 5를 권장한다**(7문항 평가: k=3 조 커버리지 0.893, k=5 1.000; 근거 17개 → 27개로 판정 비용 1.6배).
 - `filters`: `{"source_types": [...], "as_of": "YYYY-MM-DD"}` 선택. `as_of`는 status 계산 기준일(기본 오늘).
 
 응답 (같은 fixture, 첫 근거. `text`는 줄임):
@@ -157,8 +157,8 @@ make docker-run
 같은 질의에 `counterparty_use: "own_use"`를 넣으면(`card_co_own_use.classify.json`) 두 번째 쟁점이 `{"type": "provide", "decided_by": "rule", "branches": []}`로 확정되고 `risk_factors: ["recipient_own_purpose"]`가 붙는다.
 
 다른 두 fixture에서 보이는 형태
-- `saas_chatbot_overseas.classify.json`: `entrust`(llm), `re_entrust`(llm), `cross_border`(rule), 그리고 `counterparty_use`(null)·`storage`(unknown)가 모두 미정이라 `[provide, entrust]` 쟁점 하나에 `{"if": {"storage": "ai_training"}, "type": "provide"}` / `{"if": {"storage": "domestic_no_train"}, "type": "entrust"}` 분기 (이 fixture에는 counterparty_use 조건은 없음 — 모델이 storage 활동만 냈다). 요구사항 party가 `entrustee`·`entruster`·`provider`로 갈린다. `status: ok`이면서 `insufficient`에 모델이 부족하다고 본 주제가 함께 올 수 있다.
-- `purchase_history_ads.classify.json`: `purpose_relation` 분기 `covered → collect_use`, `related → collect_use`, `unrelated → extra_purpose`. `ad_message` 쟁점은 규칙이 보장해 추가(`decided_by: "rule"`, reason이 "질의·슬롯에 광고·홍보 메시지 전송이 있어 규칙이 추가한 쟁점이다…"로 시작). 같은 꼴의 **재이용 보장**(classify-v2.4): purpose가 마케팅·분석이고 data_origin이 타사가 아닌데 모델이 재이용 활동을 빠뜨리면 `purpose_relation` 분기 쟁점을 규칙이 추가한다(`decided_by: "rule"`, reason "슬롯에 마케팅·분석 목적이 있어 규칙이 추가한 쟁점이다…").
+- `saas_chatbot_overseas.classify.json`: `cross_border`(rule), `entrust`(llm), `re_entrust`(llm), 그리고 `storage`(unknown)가 미정이라 `[provide, entrust]` 쟁점 하나에 `{"if": {"storage": "ai_training"}, "type": "provide"}` / `{"if": {"storage": "domestic_no_train"}, "type": "entrust"}` 분기(이 fixture에서는 모델이 storage 활동만 내 counterparty_use 조건은 없음). 요구사항 party가 `entruster`·`entrustee`·`provider`로 갈린다. `status: ok`이면서 `insufficient`에 모델이 부족하다고 본 주제가 함께 올 수 있다.
+- `purchase_history_ads.classify.json`: `purpose_relation` 분기 `covered → collect_use`, `related → collect_use`, `unrelated → extra_purpose`. `ad_message` 쟁점은 규칙이 보장해 추가(`decided_by: "rule"`, reason이 "질의·슬롯에 광고·홍보 메시지 전송이 있어 규칙이 추가한 쟁점이다…"로 시작). 같은 꼴의 **재이용 보장**(classify-v2.4): purpose가 마케팅·분석이고 data_origin이 타사가 아닌데 모델이 재이용 활동을 빠뜨리면 `purpose_relation` 분기 쟁점을 규칙이 추가한다(`decided_by: "rule"`, reason "슬롯에 마케팅·분석 목적이 있어 규칙이 추가한 쟁점이다…"). **국외 이전 보장**(classify-v2.5): counterparty=foreign_vendor 또는 storage=foreign인데 확정 `cross_border` 쟁점이 없으면 규칙이 추가한다(`decided_by: "rule"`, reason "슬롯에 해외 업체 또는 해외 보관이 있어 규칙이 추가한 쟁점이다…", 인용 = cross_border 태그 근거).
 - 분기 쟁점 하나에 **여러 슬롯의 조건**이 함께 올 수 있다(classify-v2.4): 예 SaaS 질의에서 `counterparty_use`도 `storage`도 미정이면 `[provide, entrust]` 쟁점 하나의 `branches`에 `{"counterparty_use": "own_use"} → provide`, `{"counterparty_use": "delegated_only"} → entrust`, `{"storage": "ai_training"} → provide`, `{"storage": "domestic_no_train"} → entrust`가 모두 들어간다. 각 분기의 `if`는 여전히 슬롯 하나다. 두 슬롯이 서로 다른 유형을 가리키면(예 delegated_only + ai_training) 3번이 사내 자료로 정한다(학습 이용이면 제공으로 본다).
 
 근거가 없을 때 (`evidences_with_labels: []` 또는 전부 `is_valid: false`):
@@ -212,7 +212,7 @@ cited_ok = {a for e in evidences for a in e.cited_articles} <= set(amended_map) 
 
 ### /search
 - 응답 순서 = 검색 순위(벡터 + 인용 확장의 RRF). `score`는 질의와의 **코사인 유사도**라 순서와 다르다. 인용 확장으로 들어온 조문은 score가 낮아도 앞에 올 수 있다. **순서를 믿고 score로 재정렬하지 말 것.** score는 표시·임계값용으로만.
-- source_type마다 `top_k_per_source`개. 법령·시행령은 **한 조당 1청크**(넘치면 다음 조로 채움; 계약 상한은 2이고 실제 서버 기본값이 1). slots가 있으면 슬롯이 가리키는 처리 유형의 핵심 조가 할당량 **뒤에** 덧붙으므로 law·decree는 `top_k_per_source`를 넘을 수 있다(이미 들어온 조는 다시 넣지 않음). 한 조 안의 항은 핵심 항 → 그 유형 태그 → 의무 주체 태그 → 순위로 고른다(예: 위탁이면 PIPA:26:1 위탁자 의무, 26:5 수탁자 의무가 아님). 서버 env `KB_SEARCH_CORE_FIRST=false`·`KB_SEARCH_MAX_PER_ARTICLE=2`면 이전 v2.1 동작. 동점은 law > decree > notice > guide > qa > 사례 순, 그다음 chunk_id.
+- source_type마다 `top_k_per_source`개. 법령·시행령은 **한 조당 1청크**(넘치면 다음 조로 채움; 계약 상한은 2이고 실제 서버 기본값이 1). slots가 있으면 슬롯이 가리키는 처리 유형의 핵심 조가 할당량 **뒤에** 덧붙으므로 law·decree는 `top_k_per_source`를 넘을 수 있다(이미 들어온 조는 다시 넣지 않음 — 단 `core.yaml`에 **항**으로 적힌 핵심 항은 모두 들어오므로 그 조만 청크가 둘일 수 있다: PIPA:18:1·18:2). 한 조 안의 항은 핵심 항 → 그 유형 태그 → 의무 주체 태그 → 순위로 고른다(예: 위탁이면 PIPA:26:1 위탁자 의무, 26:5 수탁자 의무가 아님). 서버 env `KB_SEARCH_CORE_FIRST=false`·`KB_SEARCH_MAX_PER_ARTICLE=2`면 이전 v2.1 동작. 동점은 law > decree > notice > guide > qa > 사례 순, 그다음 chunk_id.
 - `status`는 `as_of` 기준으로 계산한다(기본 오늘). 검색은 `current`·`pending`만 돌려준다. `pending`은 시행 전 판이다.
 - 안내서·QA의 `published_date`는 월만 알아 일이 01이다. 안내서가 전제한 법 시행일은 아직 노출하지 않는다.
 - `slots`는 2번 `Slots.model_dump()`를 그대로. `null` = 모름 = 미정이고, `"unknown"`도 같은 뜻이다.
@@ -240,16 +240,16 @@ cited_ok = {a for e in evidences for a in e.cited_articles} <= set(amended_map) 
 
 ## 5. 공유 fixture 사용법
 
-`tests/fixtures/shared/{scenario}.{search,classify}.json`, 시나리오 4개: `card_co_unknown`(카드사, counterparty_use=unknown), `card_co_own_use`(같은 질의, own_use), `saas_chatbot_overseas`, `purchase_history_ads`. 실제 KB(검색 v3)와 실제 LLM 판정(classify-v2.4, gpt-4.1-mini)의 HTTP 응답 그대로다(2026-11-13 재생성).
+`tests/fixtures/shared/{scenario}.{search,classify}.json`, 시나리오 4개: `card_co_unknown`(카드사, counterparty_use=unknown), `card_co_own_use`(같은 질의, own_use), `saas_chatbot_overseas`, `purchase_history_ads`. 실제 KB(검색 v3.1)와 실제 LLM 판정(classify-v2.5, gpt-4.1-mini)의 HTTP 응답 그대로다(2026-11-13 최종 라운드에 재생성).
 
 ```json
 {"scenario": "card_co_unknown", "gold_id": "SCN:counterparty_unknown", "endpoint": "POST /classify",
  "request": {…그대로 보내면 되는 요청 본문…}, "response": {…HTTP 응답 본문…},
- "generated": {"date": "2026-11-13", "kb_mode": "real", "search_version": "v3", "classify_version": "classify-v2.4",
+ "generated": {"date": "2026-11-13", "kb_mode": "real", "search_version": "v3.1", "classify_version": "classify-v2.5",
                "classify_model": "gpt-4.1-mini", "embed_model": "text-embedding-3-small"}}
 ```
 - 1번 서버 없이 개발할 때 `response`를 그대로 mock으로 돌려주면 된다(`request`와 짝이 맞는다). 스키마 검증: `from schemas import SearchResponse, ClassifyResponse` 후 `model_validate(f["response"])`.
-- `*.search.json`은 slots 포함, `top_k_per_source: 3`(15건 + 보장된 핵심 조 1~4건). `*.classify.json`의 근거 id는 gold가 고른 것이라 /search 결과와 다르다(검색 결과를 그대로 판정에 넣는 엔드투엔드 평가는 `make eval-e2e`, 결과는 `docs/human/experiments.md`).
+- `*.search.json`은 slots 포함, `top_k_per_source: 3`(15건 + 보장된 핵심 조 1~5건; 광고 시나리오 20건). `*.classify.json`의 근거 id는 gold가 고른 것이라 /search 결과와 다르다(검색 결과를 그대로 판정에 넣는 엔드투엔드 평가는 `make eval-e2e`, 결과는 `docs/human/experiments.md`).
 - 재생성: `make fixtures ONLINE=1`(유료: 임베딩 4회 + 판정 4회). 판정 프롬프트나 검색 기본값이 바뀌면 1번이 다시 만든다. `generated.classify_version`으로 어느 판인지 확인.
 - `tests/test_shared_fixtures.py`가 스키마와 계약 불변식(인용 ⊆ 입력, type=null ↔ branches, 분기 슬롯은 미정 슬롯)을 검사한다.
 

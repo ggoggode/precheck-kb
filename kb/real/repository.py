@@ -126,7 +126,11 @@ class PgRepository:
                 candidates, rank = self._merge_core(candidates, rank, reserved)
             if st.max_per_article is not None and ctypes:  # paragraph choice inside each 조 (cap1)
                 rank = search_flags.prefer_paragraphs(candidates, rank, ctypes, core.party, core_keys)
-            hits = replace(hits, candidates=candidates, rank=rank, reserved=reserved, max_per_article=st.max_per_article)
+            # v3.1: every core.yaml PARAGRAPH key enters, even when its 조 already has a chunk (cap1 is per 조)
+            uncapped = frozenset(e.chunk_id for e in reserved if e.article_key and e.article_key in core_keys
+                                 and e.article_key != article_of(e.article_key))
+            hits = replace(hits, candidates=candidates, rank=rank, reserved=reserved, max_per_article=st.max_per_article,
+                           uncapped=uncapped)
         return hits
 
     @staticmethod
@@ -160,16 +164,19 @@ class PgRepository:
     def _tag_injection(self, req: SearchRequest, qvec: list[float], as_of: date, law_types: list[str],
                        exclude: Collection[str], ctypes: list[str], core: search_flags.CoreArticles,
                        core_keys: Collection[str] = ()) -> list[Evidence]:
-        """E / E2: for each slot candidate type, up to TAG_INJECT_ARTICLES law/decree articles, one chunk each:
-        E2 first the type's core keys (core.yaml; a paragraph key = that chunk, an article key = the chunk chosen by
-        paragraph preference, then cosine), then (E and E2) the best-cosine articles whose chunks carry the type's
-        tag. Type order, then article order; a chunk or article appears once."""
+        """E / E2: for each slot candidate type, up to TAG_INJECT_ARTICLES law/decree articles: E2 first the type's
+        core keys (core.yaml; a paragraph key = that chunk, an article key = the chunk chosen by paragraph preference,
+        then cosine), then (E and E2) the best-cosine articles whose chunks carry the type's tag, one chunk each.
+        Type order, then article order; an article appears once — except core PARAGRAPH keys (v3.1): every listed
+        paragraph is injected even when its 조 is already in (cap1 then keeps one in the quota and the service appends
+        the others, SearchHits.uncapped)."""
         if not law_types or not ctypes:
             return []
         st = self.settings
         reuse = search_flags.reuse_candidate(req.slots)
         out: list[Evidence] = []
         seen_articles: set[str] = set()
+        seen_ids: set[str] = set()
 
         def pick(rows: list[dict], ptypes: list[str]) -> Evidence | None:
             """One chunk of one article: paragraph preference for `ptypes`, then cosine, then chunk_id."""
@@ -184,14 +191,16 @@ class PgRepository:
             if st.core_first:
                 for key in core.keys_for(t, reuse):
                     a = article_of(key)
-                    if a in seen_articles:
+                    if a in seen_articles and key == a:  # article key: one chunk per 조; paragraph keys all enter
                         continue
                     chunk = pick(self._key_rows(qvec, as_of, law_types, key, exclude), [t])
-                    if chunk is None:
+                    if chunk is None or chunk.chunk_id in seen_ids:
                         continue
+                    if a not in seen_articles:
+                        n += 1
                     seen_articles.add(a)
+                    seen_ids.add(chunk.chunk_id)
                     out.append(chunk)
-                    n += 1
             if n >= search_flags.TAG_INJECT_ARTICLES:
                 continue
             by_article: dict[str, list[dict]] = {}
@@ -203,6 +212,7 @@ class PgRepository:
                     continue
                 chunk = pick(rows, [t])
                 seen_articles.add(a)
+                seen_ids.add(chunk.chunk_id)
                 out.append(chunk)
                 n += 1
                 if n >= search_flags.TAG_INJECT_ARTICLES:

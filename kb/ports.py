@@ -31,6 +31,9 @@ class SearchHits:
     # max_per_article = 조당 청크 수 상한(None = 계약 기본값 domain.MAX_PER_ARTICLE)
     reserved: list[Evidence] = field(default_factory=list)
     max_per_article: int | None = None
+    # v3.1: reserved chunks that bypass the one-per-조 rule when appended (core.yaml paragraph keys: every listed
+    # paragraph enters, domain.append_reserved exempt)
+    uncapped: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)

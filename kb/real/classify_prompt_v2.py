@@ -13,7 +13,9 @@ from schemas import Party, ProcessingType, RiskFactor
 # v2.4: prompt unchanged; type=null branch issues over the same candidate pair merge across rules (branches union),
 #       and the shared tail adds the reuse (purpose_relation) branch by rule when purpose ∈ {marketing, analytics}
 #       ∧ data_origin ≠ third_party and the model gave no collect_use/extra_purpose issue (`reuse_guaranteed`).
-PROMPT_VERSION = "classify-v2.4"
+# v2.5: prompt unchanged; the shared tail adds a typed cross_border issue by rule when counterparty=foreign_vendor or
+#       storage=foreign and the model gave none (`cross_border_guaranteed`).
+PROMPT_VERSION = "classify-v2.5"
 SCHEMA_NAME = "classify_v2"
 
 SYSTEM = """너는 개인정보 처리 사전 점검 도우미의 "처리 활동 정리" 단계다. 사용자 질의·슬롯과 함께 주어진 근거(법령·안내서·사례 청크)만 보고, 질의 속 개인정보 처리 활동을 빠짐없이 나열하고 활동마다 해당할 수 있는 처리 유형 후보를 적는다. 유형 확정과 분기는 다음 단계의 규칙이 슬롯 값으로 한다.

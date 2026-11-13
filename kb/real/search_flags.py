@@ -1,4 +1,6 @@
 """Search flags for PgRepository. v3 default (2026-11-13): A on, cap1 (max_per_article=1), E2 on; B, C, D, G off.
+v3.1 (2026-11-13): core.yaml PARAGRAPH keys bypass cap1 — every listed paragraph of a type enters (one in the 조's
+quota slot, the rest appended after the quota: SearchHits.uncapped, domain.append_reserved exempt).
 A off too → the v1 baseline path. Read from the environment (KB_SEARCH_*) or passed explicitly (scripts/eval_search.py).
 Without slots v3 behaves exactly like v2.1 + cap1 (E2 and the paragraph choice are slot-driven).
 

@@ -73,3 +73,12 @@ reuse_guarantee:
   data_origin_not: [third_party]
   rule: reuse
   satisfied_by_types: [extra_purpose]
+
+# 국외 이전 보장(공통 단계, classify-v2.5 / v1.6): slot_any의 슬롯 값 중 하나라도 맞으면(counterparty=foreign_vendor 또는
+# storage=foreign) 확정 cross_border 쟁점이 반드시 있어야 한다(가드 cross_border_requires_foreign이 같은 조건으로 확정하므로
+# 모델이 후보를 냈으면 이미 있다). 모델이 국외 이전 활동 자체를 빠뜨렸으면(e2e 2026-11-13 SaaS 1회) processing_types 태그에
+# cross_border가 있는 입력 근거(core PIPA:28-8:1 포함)를 인용해 규칙이 추가(decided_by=rule), 그런 근거가 없으면 insufficient.
+cross_border_guarantee:
+  type: cross_border
+  slot_any: {counterparty: [foreign_vendor], storage: [foreign]}
+

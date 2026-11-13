@@ -4,9 +4,9 @@
 # 항 선택 규칙(cap1·주입 조 공통): core 항 → 후보 유형 태그 일치 → 아래 party 태그 일치 → 순위(코사인/융합).
 # KB 확인(2026-11-12): PIPA:17·15·NETWORK_ACT:50·PIPA_DECREE:14-2 = 조 단위 청크 1개, PIPA:26·18·28-8 = 항 단위 청크
 # (28-8:1~6, 18:1~5). PIPA:15:3은 별도 청크가 아님(15조 청크 하나에 포함) → 적지 않음. 없는 키는 e2e가 core_missing 으로 보고.
-# 한 유형에 같은 조의 항이 둘이면(extra_purpose 18:1·18:2): 주입은 조 단위라 첫 키(18:1)가 그 조의 자리를 차지하고, 둘째 키는
-# "조가 이미 있음"으로 건너뛴다(PgRepository._tag_injection seen_articles, domain.append_reserved). 둘째 항은 벡터·인용 순위로
-# 후보에 있을 때만 cap1 항 선택(core 항 우선)에서 경쟁한다. 즉 두 항을 적어도 cap1에서는 18조 청크 하나만 들어온다.
+# 한 유형에 같은 조의 항이 둘이면(extra_purpose 18:1·18:2): v3.1(2026-11-13)부터 여기 적은 항 키는 모두 들어온다 — 조당 1청크(cap1)
+# 규칙을 비켜서 첫 항이 그 조의 할당량 자리를, 나머지 항은 할당량 뒤에 덧붙음(SearchHits.uncapped, domain.append_reserved exempt).
+# 조 키(PIPA:17)는 그대로 조당 하나. 즉 18:1·18:2를 적으면 cap1에서도 18조 청크가 둘 들어온다(근거 수 +1).
 status: draft
 
 # 키별 검토 상태(2026-11-13): reviewed = 사용자 확인, draft = 검토 대기
@@ -26,7 +26,7 @@ core:
   cross_border: [PIPA:28-8:1]   # 1항(국외 이전 금지 원칙 + 허용 사유·동의). 28-8은 항 청크뿐이고 1~6항 태그가 모두 같음
   ad_message: [NETWORK_ACT:50]
   extra_purpose: [PIPA:18:1, PIPA:18:2]   # 18:1 원칙(15조 1항·17조 1항·28-8 1항 범위 초과 금지), 18:2 예외(별도 동의 등 각 호).
-                                          # 주입은 조 단위라 cap1에서는 18:1만 들어오고 18:2는 후보에 있을 때만 경쟁(위 머리말)
+                                          # v3.1: 항 키는 cap1을 비켜 둘 다 들어옴(위 머리말)
   collect_use: [PIPA:15]
 
 # 재이용 후보(purpose ∈ {marketing, analytics} 이고 data_origin ≠ third_party)가 켜졌을 때만 더 넣는 조

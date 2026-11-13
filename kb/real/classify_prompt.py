@@ -20,7 +20,9 @@ from schemas import Party, ProcessingType, RiskFactor
 # v1.4: prompt unchanged; the tail adds a slot-ruled risk factor by code when its condition holds (`added_risks`).
 # v1.5: prompt unchanged; the shared tail adds the reuse (purpose_relation) branch by rule when purpose ∈ {marketing,
 #       analytics} ∧ data_origin ≠ third_party and no collect_use/extra_purpose issue exists (`reuse_guaranteed`).
-PROMPT_VERSION = "classify-v1.5"
+# v1.6: prompt unchanged; the shared tail adds a typed cross_border issue by rule when counterparty=foreign_vendor or
+#       storage=foreign and the model gave none (`cross_border_guaranteed`).
+PROMPT_VERSION = "classify-v1.6"
 SCHEMA_NAME = "classify_v1"
 MAX_EVIDENCE_CHARS = 2000  # per evidence; KB chunks are ≤ ~1,900 chars
 

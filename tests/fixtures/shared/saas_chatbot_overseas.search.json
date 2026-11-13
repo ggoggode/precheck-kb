@@ -46,7 +46,7 @@
           "entruster"
         ],
         "outcome": null,
-        "score": 0.27755632888098525,
+        "score": 0.2781277650933589,
         "url": null
       },
       {
@@ -73,7 +73,7 @@
           "recipient"
         ],
         "outcome": null,
-        "score": 0.28633473162422507,
+        "score": 0.28634853518488457,
         "url": null
       },
       {
@@ -99,7 +99,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.2604820875405718,
+        "score": 0.2604899114558814,
         "url": null
       },
       {
@@ -124,7 +124,7 @@
           "provider"
         ],
         "outcome": null,
-        "score": 0.2957541583698482,
+        "score": 0.29570396509185637,
         "url": null
       },
       {
@@ -147,7 +147,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.3565888677244269,
+        "score": 0.35711249836274184,
         "url": null
       },
       {
@@ -171,7 +171,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.5033648777557651,
+        "score": 0.5030503345543377,
         "url": null
       },
       {
@@ -194,7 +194,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.453689202694306,
+        "score": 0.4543178613424945,
         "url": null
       },
       {
@@ -230,7 +230,7 @@
         ],
         "obligated_parties": [],
         "outcome": "violation",
-        "score": 0.2821838488566366,
+        "score": 0.28192398494339654,
         "url": null
       },
       {
@@ -254,7 +254,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.3466120635741742,
+        "score": 0.34707075236029006,
         "url": null
       },
       {
@@ -275,7 +275,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.4258012789509633,
+        "score": 0.42471138077919135,
         "url": null
       },
       {
@@ -298,7 +298,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.396471781956375,
+        "score": 0.39613162656364487,
         "url": null
       },
       {
@@ -334,7 +334,7 @@
         ],
         "obligated_parties": [],
         "outcome": "violation",
-        "score": 0.2677536809690473,
+        "score": 0.2677926594435702,
         "url": null
       },
       {
@@ -357,7 +357,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.42441449600448555,
+        "score": 0.42428600855557264,
         "url": null
       },
       {
@@ -381,7 +381,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.3741287668037815,
+        "score": 0.37425253933598834,
         "url": null
       },
       {
@@ -417,7 +417,7 @@
         ],
         "obligated_parties": [],
         "outcome": "violation",
-        "score": 0.26231418557780617,
+        "score": 0.2622709792620903,
         "url": null
       },
       {
@@ -445,7 +445,7 @@
           "provider"
         ],
         "outcome": null,
-        "score": 0.29666466878704023,
+        "score": 0.2969799024973494,
         "url": null
       },
       {
@@ -470,7 +470,7 @@
           "provider"
         ],
         "outcome": null,
-        "score": 0.35600131557306347,
+        "score": 0.35629714145627867,
         "url": null
       }
     ],
@@ -479,8 +479,8 @@
   "generated": {
     "date": "2026-11-13",
     "kb_mode": "real",
-    "search_version": "v3",
-    "classify_version": "classify-v2.4",
+    "search_version": "v3.1",
+    "classify_version": "classify-v2.5",
     "classify_model": "gpt-4.1-mini",
     "embed_model": "text-embedding-3-small"
   }

@@ -4,7 +4,7 @@ PreCheck 근거 검색·처리 유형 판정 서비스, 개인정보 법령/안�
 
 PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점검 도우미이고, 이 저장소는 그중 1번 파트다. KB에는 공개 법령·안내서·사례만 담는다. 사내 문서는 3번 파트 DB 소관이다.
 
-`KB_MODE=real`로 실행하는 것이 기본 사용 경로다. Postgres + pgvector에 적재한 공개 법령·안내서·판례로 `/search`·`/kb/chunks`·related·history·documents를 조회한다(벡터 검색 + 인용 확장 + 법령·시행령 조당 1청크 + slots가 가리키는 핵심 조 보장, 검색 v3). 아래 "빠른 시작" 참고.
+`KB_MODE=real`로 실행하는 것이 기본 사용 경로다. Postgres + pgvector에 적재한 공개 법령·안내서·판례로 `/search`·`/kb/chunks`·related·history·documents를 조회한다(벡터 검색 + 인용 확장 + 법령·시행령 조당 1청크 + slots가 가리키는 핵심 조 보장, 검색 v3.1). 아래 "빠른 시작" 참고.
 
 판정(`/classify`)은 `CLASSIFIER_MODE=llm`일 때 LLM 판정이고, 지정하지 않으면 고정 예시 응답이다(아래 "다른 파트 연동").
 
@@ -16,7 +16,7 @@ PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점
 
 | | 설명 |
 |---|---|
-| `POST /search` | 근거 검색. `current`·`pending`만, source_type별 검색 순위(벡터 + 인용 확장 RRF)로 `top_k_per_source`개(법령·시행령은 조당 1개), 전체를 검색 순위 순으로(동점: 법령 > 시행령 > 고시 > 안내서 > 질의응답 > 사례), 그 뒤에 `slots`가 가리키는 처리 유형의 핵심 조(`data/tags/core.yaml`)를 보장으로 덧붙임(법령은 할당량을 넘을 수 있음). `score`는 코사인 유사도라 score 순이 아닐 수 있음 |
+| `POST /search` | 근거 검색. `current`·`pending`만, source_type별 검색 순위(벡터 + 인용 확장 RRF)로 `top_k_per_source`개(법령·시행령은 조당 1개), 전체를 검색 순위 순으로(동점: 법령 > 시행령 > 고시 > 안내서 > 질의응답 > 사례), 그 뒤에 `slots`가 가리키는 처리 유형의 핵심 조(`data/tags/core.yaml`)를 보장으로 덧붙임(법령은 할당량을 넘을 수 있고, 핵심 항이 여럿인 조는 그 항을 모두 넣음). `score`는 코사인 유사도라 score 순이 아닐 수 있음 |
 | `POST /classify` | 처리 유형·이탈 요인·법적 요구사항·분기 판정 (가능/불가는 3번 소관). 입력에 없는 인용과 `is_valid=false` 근거는 제거하고 evidence_strength 재계산. `CLASSIFIER_MODE=llm`이면 LLM 판정(v2 판정표 기본), 아니면 **고정 예시 응답**(인용 검증·재계산은 항상 적용). LLM 실패는 502 |
 | `GET /kb/chunks/{chunk_id}` | 청크 원문 조회 (모든 status, `score=null`) |
 | `GET /kb/chunks/{chunk_id}/related` | **[provisional]** 위임 조문·안내서 절·사례 |
@@ -66,7 +66,7 @@ make run                        # 6. 서버 http://localhost:8000/docs. 시작�
 
 엔드투엔드 평가: `make eval-e2e [ONLINE=1] [E2E_ARGS="--max-per-article 1 --core-first --runs 3 --no-cache"]` → 시나리오 7문항을 질의+슬롯 → `/search`(k=3; 플래그 없음 = v2.1, 위 두 플래그 = v3) → 라벨 흉내 → `/classify`로 돌려 조·항 커버리지(`gold_article_keys`·`gold_chunk_keys`)와 판정 통과를 고정 근거 평가와 비교한다(`--search-only`는 무료). 결과 파일은 호출마다 다시 써서 중간에 죽어도 유료 호출 결과가 남는다. 결과·결론은 `docs/human/experiments.md` "엔드투엔드 평가". 평가셋은 QA PDF를 받은 뒤 `.venv/bin/python scripts/build_qa_gold.py`로 만든다(정답은 커밋된 `data/eval/qa_gold_keys.jsonl`, 질문은 PDF에서).
 
-판정 평가: `make eval-classify [ONLINE=1]` → `data/eval/classify_gold.jsonl`(시나리오 7문항)을 LLM 판정으로 채점(`CLASSIFY_MODEL`, `CLASSIFY_VERSION=v1|v2`). 기본은 오프라인(응답 캐시 없으면 실패). 결과·판 선택 규칙은 `docs/human/experiments.md`·`versions.md`.
+판정 평가: `make eval-classify [ONLINE=1]` → `data/eval/classify_gold.jsonl`(개발 시나리오 7문항, 튜닝에 사용)을 LLM 판정으로 채점(`CLASSIFY_MODEL`, `CLASSIFY_VERSION=v1|v2`). 홀드아웃 `data/eval/classify_holdout.jsonl`(6문항, 한 번만 실행)은 `scripts/eval_e2e.py --gold data/eval/classify_holdout.jsonl`로. 기본은 오프라인(응답 캐시 없으면 실패). 결과·판 선택 규칙은 `docs/human/experiments.md`·`versions.md`.
 
 연동 산출물: `make openapi`(스냅샷 `openapi.json`, 오래되면 `make test`가 실패), `make fixtures ONLINE=1`(`tests/fixtures/shared/`에 실제 KB·LLM 판정 응답, 임베딩 4회 + 판정 4회 유료 호출).
 

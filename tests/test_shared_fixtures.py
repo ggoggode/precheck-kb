@@ -45,9 +45,16 @@ def test_search_fixture_invariants(path):
     if f["generated"].get("search_version", "v2.1") in ("v2", "v2.1"):
         assert max(per_source.values()) <= top_k
         assert all(n <= MAX_PER_ARTICLE for n in per_article.values())
-    else:  # v3 (2026-11-13): one chunk per 조; with slots, core articles may be appended after the law/decree quota
+    else:  # v3 (2026-11-13): one chunk per 조; with slots, core articles may be appended after the law/decree quota;
+        # v3.1: core.yaml paragraph keys all enter, so a 조 may hold as many chunks as it has core paragraph keys
+        from kb.real.search_flags import load_core
+        from kb.real.search_flags import SearchSettings
+        core_paragraphs: dict[str, int] = {}
+        for key in load_core(SearchSettings().core_path).all_keys:
+            if key != article_of(key):
+                core_paragraphs[article_of(key)] = core_paragraphs.get(article_of(key), 0) + 1
         assert all(n <= top_k for st, n in per_source.items() if st not in ("law", "decree"))
-        assert all(n <= 1 for n in per_article.values()), per_article
+        assert all(n <= max(1, core_paragraphs.get(a, 0)) for (_, a), n in per_article.items()), per_article
         assert len(res.evidences) >= sum(min(n, top_k) for n in per_source.values())
     assert all(e.score is not None and -1.0 <= e.score <= 1.0 for e in res.evidences)
     assert all(e.text and not e.text.startswith("[DUMMY]") for e in res.evidences)

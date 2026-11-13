@@ -53,7 +53,7 @@
       },
       {
         "type": null,
-        "reason": "구매 이력은 주문 처리 목적 수집 후 광고 목적으로 다시 이용하는 것으로, 당초 목적과의 관련성 여부에 따라 적법성이 달라진다. 광고 문자는 영리목적 광고성 정보 전송에 해당한다.",
+        "reason": "구매 이력을 광고 목적으로 다시 이용하는 것은 당초 수집 목적과 관련성 여부에 따라 추가적 이용으로 판단할 수 있으며, 광고 문자는 영리목적 광고성 정보 전송에 해당한다.",
         "decided_by": "rule",
         "cited_chunk_ids": [
           "PIPA:15@v2026-09-11",
@@ -100,7 +100,7 @@
       {
         "party": "provider",
         "code": "PIPA:15",
-        "text": "개인정보를 수집할 때에는 정보주체에게 수집 목적 등을 알려야 하며, 당초 목적 범위 내에서 이용해야 한다.",
+        "text": "개인정보를 수집할 때에는 수집 목적을 정보주체에게 알려야 하며, 그 목적 범위 내에서 이용해야 한다.",
         "cited_chunk_ids": [
           "PIPA:15@v2026-09-11"
         ]
@@ -108,7 +108,7 @@
       {
         "party": "provider",
         "code": "PIPA:18:2",
-        "text": "개인정보를 목적 외 이용 시에는 정보주체의 별도 동의를 받거나 법령상 예외에 해당해야 한다.",
+        "text": "개인정보를 목적 외 이용 또는 제공하려면 정보주체의 별도 동의를 받아야 한다.",
         "cited_chunk_ids": [
           "PIPA:18:2@v2026-09-11"
         ]
@@ -116,7 +116,7 @@
       {
         "party": "provider",
         "code": "PIPA_DECREE:14-2",
-        "text": "개인정보의 추가적 이용 시 당초 수집 목적과 관련성, 정보주체 이익 침해 여부 등을 고려해야 한다.",
+        "text": "개인정보의 추가적 이용 또는 제공 시 당초 수집 목적과 관련성, 예측 가능성, 정보주체 이익 침해 여부, 안전성 확보 조치를 고려해야 한다.",
         "cited_chunk_ids": [
           "PIPA_DECREE:14-2@v2026-11-10"
         ]
@@ -136,8 +136,8 @@
   "generated": {
     "date": "2026-11-13",
     "kb_mode": "real",
-    "search_version": "v3",
-    "classify_version": "classify-v2.4",
+    "search_version": "v3.1",
+    "classify_version": "classify-v2.5",
     "classify_model": "gpt-4.1-mini",
     "embed_model": "text-embedding-3-small"
   }

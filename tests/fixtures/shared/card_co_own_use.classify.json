@@ -66,7 +66,7 @@
       },
       {
         "type": "provide",
-        "reason": "개인정보를 제휴 카드사에 제공하는 행위는 제3자 제공인지 처리위탁인지 카드사의 이용 목적에 따라 구분된다.",
+        "reason": "개인정보를 제휴 카드사에 제공하는 것은 제3자 제공인지 처리위탁인지 카드사의 이용 목적에 따라 달라진다.",
         "decided_by": "rule",
         "cited_chunk_ids": [
           "PIPA:17@v2026-09-11",
@@ -112,7 +112,7 @@
       {
         "party": "provider",
         "code": "PIPA:22:1",
-        "text": "동의는 각각의 동의 사항을 구분하여 명확하게 알리고 받아야 한다.",
+        "text": "개인정보 처리에 관한 동의는 각각의 동의 사항을 구분하여 명확하게 받아야 한다.",
         "cited_chunk_ids": [
           "PIPA:22:1@v2026-09-11"
         ]
@@ -133,8 +133,8 @@
   "generated": {
     "date": "2026-11-13",
     "kb_mode": "real",
-    "search_version": "v3",
-    "classify_version": "classify-v2.4",
+    "search_version": "v3.1",
+    "classify_version": "classify-v2.5",
     "classify_model": "gpt-4.1-mini",
     "embed_model": "text-embedding-3-small"
   }

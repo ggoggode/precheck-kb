@@ -178,6 +178,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--fixed", type=Path, help="fixed-evidence results file to compare with (default: newest)")
     ap.add_argument("--no-cache", action="store_true", help="call the LLM every time; never read/write its cache")
     ap.add_argument("--runs", type=int, default=1, help="classify each item N times (use with --no-cache)")
+    ap.add_argument("--gold", type=Path, default=GOLD, help="gold jsonl (default data/eval/classify_gold.jsonl; "
+                    "holdout: data/eval/classify_holdout.jsonl — no evidence_ids needed, coverage null without article gold)")
     return ap
 
 
@@ -191,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
     label = args.label or (f"e2e-search-{variant}" if args.search_only else f"e2e-{cls.prompt_version}-{variant}")
     load_dotenv(ROOT / ".env", override=False)
     model = classify_model() if not args.search_only else os.environ.get("CLASSIFY_MODEL") or "none"
-    gold = [json.loads(ln) for ln in GOLD.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    gold = [json.loads(ln) for ln in args.gold.read_text(encoding="utf-8").splitlines() if ln.strip()]
     if args.only:
         gold = [g for g in gold if g["id"] == args.only]
     from kb.real.repository import PgRepository
@@ -242,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
         out.write_text(json.dumps({
             "date": stamp[:10], "stamp": stamp, "label": label, "variant": variant, "k": args.k, "embed_model": emb.model,
             "settings": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(settings).items()},
-            "gold": str(GOLD.relative_to(ROOT)), "kb": kb, "summary": summary, "smoke": sm,
+            "gold": ec.gold_rel(args.gold), "kb": kb, "summary": summary, "smoke": sm,
             "searches": {i: {k: v for k, v in s.items() if k not in ("evidences", "labels")}
                          | {"evidence_ids": [e.chunk_id for e in s["evidences"]]} for i, s in searches.items()}},
             ensure_ascii=False, indent=1), encoding="utf-8")
@@ -261,7 +263,7 @@ def main(argv: list[str] | None = None) -> int:
         "date": stamp[:10], "stamp": stamp, "label": label, "model": model, "prompt_version": cls.prompt_version,
         "runs": args.runs, "no_cache": args.no_cache, "k": args.k, "variant": variant, "embed_model": emb.model,
         "settings": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(settings).items()},
-        "gold": str(GOLD.relative_to(ROOT)), "kb": kb,
+        "gold": ec.gold_rel(args.gold), "kb": kb,
         "searches": {i: {k: v for k, v in s.items() if k not in ("evidences", "labels")}
                      | {"evidence_ids": [e.chunk_id for e in s["evidences"]], "labels": s["labels"]}
                      for i, s in searches.items()}}

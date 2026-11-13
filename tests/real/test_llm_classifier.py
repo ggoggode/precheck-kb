@@ -46,7 +46,7 @@ BRANCHES = [{"slot": "counterparty_use", "value": "delegated_only", "type": "ent
 
 def req(slots=None, ids=(LAW15, LAW17, LAW26, GUIDE, PREC), **extra):
     return ClassifyRequest(query="경품 응모자 정보를 제휴사에 넘겨도 되나", slots=slots or {},
-                           evidences_with_labels=[{"chunk_id": i, **extra} for i in ids])
+                           evidences_with_labels=[i if isinstance(i, dict) else {"chunk_id": i, **extra} for i in ids])
 
 
 def run(o, r):
@@ -318,7 +318,7 @@ def test_classifier_mode_unknown_fails(fresh_deps):
 
 def test_prompt_v11_has_glossary_and_party_tags():
     from kb.real import slot_glossary
-    assert "classify-v1.5" == __import__("kb.real.classify_prompt", fromlist=["x"]).PROMPT_VERSION
+    assert "classify-v1.6" == __import__("kb.real.classify_prompt", fromlist=["x"]).PROMPT_VERSION
     assert slot_glossary.render() in SYSTEM and "{SLOT_GLOSSARY}" not in SYSTEM
     assert "ad_message 쟁점 하나로 따로" in SYSTEM and "근거 id(E1, E2, …)로만 인용" in SYSTEM  # ads own issue; aliases
     for key in ("counterparty_use", "counterparty", "storage", "purpose", "data_items", "data_origin"):
@@ -342,6 +342,19 @@ def test_tail_reuse_guarantee_for_v1():
     assert all(list(b.if_) == ["purpose_relation"] for b in r.issues[1].branches)
     clf, r = run(o, req({"purpose": "analytics", "data_origin": "third_party"}, ids=(LAW15, LAW17)))
     assert [i.type for i in r.issues] == ["ad_message"] and clf.last_stats["reuse_guaranteed"] == 0
+
+
+def test_tail_cross_border_guarantee_for_v1():
+    law28 = {"chunk_id": "PIPA:28-8:1@v2023-09-15", "text": "국외 이전", "source_type": "law", "article_key": "PIPA:28-8:1",
+             "processing_types": ["cross_border"], "obligated_parties": ["provider"], "status": "current"}
+    o = out([issue("entrust", [LAW26])])
+    clf, r = run(o, req({"counterparty": "foreign_vendor"}, ids=(LAW26, law28)))
+    assert [(i.type, i.decided_by) for i in r.issues] == [("entrust", "llm"), ("cross_border", "rule")]
+    assert r.issues[1].cited_chunk_ids == [law28["chunk_id"]] and clf.last_stats["cross_border_guaranteed"] == 1
+    clf, r = run(o, req({"storage": "foreign"}, ids=(LAW26,)))
+    assert [i.type for i in r.issues] == ["entrust"] and clf.last_stats["cross_border_guarantee_insufficient"] == 1
+    clf, r = run(o, req({"counterparty": "domestic_vendor"}, ids=(LAW26, law28)))
+    assert [i.type for i in r.issues] == ["entrust"] and clf.last_stats["cross_border_guaranteed"] == 0
 
 
 def test_tail_adds_slot_ruled_risk_by_code_for_v1():

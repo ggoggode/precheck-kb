@@ -56,7 +56,7 @@
     "issues": [
       {
         "type": "collect_use",
-        "reason": "이벤트 진행을 위해 응모자 정보를 수집하고 이용한다.",
+        "reason": "응모자 정보를 새로 수집하는 활동이다.",
         "decided_by": "llm",
         "cited_chunk_ids": [
           "PIPA:15@v2026-09-11"
@@ -66,7 +66,7 @@
       },
       {
         "type": "provide",
-        "reason": "개인정보를 제휴 카드사에 제공하는 것은 제3자 제공인지 처리위탁인지 카드사의 이용 목적에 따라 달라진다.",
+        "reason": "개인정보를 제휴 카드사에 넘기는 것은 제3자 제공인지 처리위탁인지 상대방의 이용 목적에 따라 달라진다.",
         "decided_by": "rule",
         "cited_chunk_ids": [
           "PIPA:17@v2026-09-11",
@@ -82,10 +82,9 @@
         "reason": "홍보 문자는 영리목적 광고성 정보 전송에 해당한다.",
         "decided_by": "llm",
         "cited_chunk_ids": [
-          "NETWORK_ACT:50@v2026-10-02",
-          "SPAM_GUIDE:2:p04@v2025-12"
+          "NETWORK_ACT:50@v2026-10-02"
         ],
-        "evidence_strength": "strong",
+        "evidence_strength": "moderate",
         "branches": []
       }
     ],
@@ -96,7 +95,7 @@
       {
         "party": "provider",
         "code": "PIPA:15",
-        "text": "개인정보 수집 및 이용 시 정보주체의 동의를 받아야 하며, 수집 목적 등을 고지해야 한다.",
+        "text": "개인정보를 수집할 때는 정보주체의 동의를 받거나 법적 근거가 있어야 한다.",
         "cited_chunk_ids": [
           "PIPA:15@v2026-09-11"
         ]
@@ -104,7 +103,7 @@
       {
         "party": "provider",
         "code": "PIPA:17",
-        "text": "개인정보를 제3자에게 제공할 때 정보주체의 동의를 받아야 하며, 제공받는 자와 이용 목적 등을 알려야 한다.",
+        "text": "개인정보를 제3자에게 제공할 때는 정보주체의 동의를 받거나 법적 근거가 있어야 한다.",
         "cited_chunk_ids": [
           "PIPA:17@v2026-09-11"
         ]
@@ -122,8 +121,7 @@
         "code": "NETWORK_ACT:50",
         "text": "영리목적 광고성 정보 전송 시 수신자의 명시적인 사전 동의를 받아야 한다.",
         "cited_chunk_ids": [
-          "NETWORK_ACT:50@v2026-10-02",
-          "SPAM_GUIDE:2:p04@v2025-12"
+          "NETWORK_ACT:50@v2026-10-02"
         ]
       }
     ],
@@ -134,7 +132,7 @@
     "date": "2026-11-13",
     "kb_mode": "real",
     "search_version": "v3.1",
-    "classify_version": "classify-v2.5",
+    "classify_version": "classify-v2.6",
     "classify_model": "gpt-4.1-mini",
     "embed_model": "text-embedding-3-small"
   }

@@ -131,22 +131,22 @@ make docker-run
 {
   "status": "ok",
   "issues": [
-    {"type": "collect_use", "reason": "이벤트 진행을 위해 응모자 정보를 수집하고 이용하는 활동이다.", "decided_by": "llm",
+    {"type": "collect_use", "reason": "응모자 정보를 새로 수집하는 활동이다.", "decided_by": "llm",
      "cited_chunk_ids": ["PIPA:15@v2026-09-11"], "evidence_strength": "moderate", "branches": []},
     {"type": null,
-     "reason": "개인정보를 제3자에게 제공하는지 또는 처리 업무 위탁인지 여부는 받는 자의 이용 목적과 관리 감독 관계에 따라 달라진다.",
+     "reason": "개인정보를 다른 회사에 넘기는 행위로서, 받는 자가 자기 업무·이익을 위해 쓰는지 또는 우리 업무만 대신하는지에 따라 제3자 제공과 처리위탁으로 구분된다.",
      "decided_by": "rule",
      "cited_chunk_ids": ["PIPA:17@v2026-09-11", "GUIDE_UNIFIED:2-3:p06@v2025-07", "GUIDE_UNIFIED:6:j01a@v2025-07", "PREC:2016do13263:s2"],
      "evidence_strength": "strong",
      "branches": [{"if": {"counterparty_use": "own_use"}, "type": "provide"},
                   {"if": {"counterparty_use": "delegated_only"}, "type": "entrust"}]},
     {"type": "ad_message", "reason": "홍보 문자는 영리목적 광고성 정보 전송에 해당한다.", "decided_by": "llm",
-     "cited_chunk_ids": ["NETWORK_ACT:50@v2026-10-02", "SPAM_GUIDE:2:p04@v2025-12"], "evidence_strength": "strong", "branches": []}
+     "cited_chunk_ids": ["NETWORK_ACT:50@v2026-10-02"], "evidence_strength": "moderate", "branches": []}
   ],
   "risk_factors": [],
   "legal_requirements": [
-    {"party": "provider", "code": "PIPA:15", "text": "개인정보 수집 및 이용 시 정보주체의 동의를 받아야 하며, 수집 목적, 항목, 보유 기간 등을 고지해야 한다.", "cited_chunk_ids": ["PIPA:15@v2026-09-11"]},
-    {"party": "provider", "code": "PIPA:17", "text": "개인정보를 제3자에게 제공할 때 정보주체의 동의를 받아야 하며, 제공받는 자, 이용 목적, 항목, 보유 기간 등을 고지해야 한다.", "cited_chunk_ids": ["PIPA:17@v2026-09-11"]},
+    {"party": "provider", "code": "PIPA:15", "text": "개인정보를 수집할 때는 정보주체의 동의를 받거나 법적 근거가 있어야 하며, 수집 목적 등을 알려야 한다.", "cited_chunk_ids": ["PIPA:15@v2026-09-11"]},
+    {"party": "provider", "code": "PIPA:17", "text": "개인정보를 제3자에게 제공할 때는 정보주체의 동의를 받거나 법적 근거가 있어야 하며, 제공받는 자와 이용 목적 등을 알려야 한다.", "cited_chunk_ids": ["PIPA:17@v2026-09-11"]},
     {"party": "provider", "code": "PIPA:22:1", "text": "개인정보 처리에 관한 동의는 각각의 동의 사항을 구분하여 명확하게 받아야 한다.", "cited_chunk_ids": ["PIPA:22:1@v2026-09-11"]},
     {"party": "all", "code": "NETWORK_ACT:50", "text": "영리목적 광고성 정보 전송 시 수신자의 명시적인 사전 동의를 받아야 한다.", "cited_chunk_ids": ["NETWORK_ACT:50@v2026-10-02"]}
   ],
@@ -157,8 +157,8 @@ make docker-run
 같은 질의에 `counterparty_use: "own_use"`를 넣으면(`card_co_own_use.classify.json`) 두 번째 쟁점이 `{"type": "provide", "decided_by": "rule", "branches": []}`로 확정되고 `risk_factors: ["recipient_own_purpose"]`가 붙는다.
 
 다른 두 fixture에서 보이는 형태
-- `saas_chatbot_overseas.classify.json`: `cross_border`(rule), `entrust`(llm), `re_entrust`(llm), 그리고 `storage`(unknown)가 미정이라 `[provide, entrust]` 쟁점 하나에 `{"if": {"storage": "ai_training"}, "type": "provide"}` / `{"if": {"storage": "domestic_no_train"}, "type": "entrust"}` 분기(이 fixture에서는 모델이 storage 활동만 내 counterparty_use 조건은 없음). 요구사항 party가 `entruster`·`entrustee`·`provider`로 갈린다. `status: ok`이면서 `insufficient`에 모델이 부족하다고 본 주제가 함께 올 수 있다.
-- `purchase_history_ads.classify.json`: `purpose_relation` 분기 `covered → collect_use`, `related → collect_use`, `unrelated → extra_purpose`. `ad_message` 쟁점은 규칙이 보장해 추가(`decided_by: "rule"`, reason이 "질의·슬롯에 광고·홍보 메시지 전송이 있어 규칙이 추가한 쟁점이다…"로 시작). 같은 꼴의 **재이용 보장**(classify-v2.4): purpose가 마케팅·분석이고 data_origin이 타사가 아닌데 모델이 재이용 활동을 빠뜨리면 `purpose_relation` 분기 쟁점을 규칙이 추가한다(`decided_by: "rule"`, reason "슬롯에 마케팅·분석 목적이 있어 규칙이 추가한 쟁점이다…"). **국외 이전 보장**(classify-v2.5): counterparty=foreign_vendor 또는 storage=foreign인데 확정 `cross_border` 쟁점이 없으면 규칙이 추가한다(`decided_by: "rule"`, reason "슬롯에 해외 업체 또는 해외 보관이 있어 규칙이 추가한 쟁점이다…", 인용 = cross_border 태그 근거).
+- `saas_chatbot_overseas.classify.json`: `entrust`(llm), `re_entrust`(llm), `cross_border`(rule), 그리고 `storage`(unknown)가 미정이라 `[provide, entrust]` 쟁점 하나에 `{"if": {"storage": "ai_training"}, "type": "provide"}` / `{"if": {"storage": "domestic_no_train"}, "type": "entrust"}` 분기(이 fixture에서는 모델이 storage 활동만 내 counterparty_use 조건은 없음). 요구사항 party가 `entruster`·`entrustee`·`provider`로 갈린다. `status: ok`이면서 `insufficient`에 모델이 부족하다고 본 주제가 함께 올 수 있다.
+- `purchase_history_ads.classify.json`: 쟁점은 둘뿐 — `purpose_relation` 분기 `covered → collect_use`, `related → collect_use`, `unrelated → extra_purpose`(원래 수집은 쟁점이 아님, §4 정책), 그리고 `ad_message` 쟁점은 규칙이 보장해 추가(`decided_by: "rule"`, reason이 "질의·슬롯에 광고·홍보 메시지 전송이 있어 규칙이 추가한 쟁점이다…"로 시작). 같은 꼴의 **재이용 보장**(classify-v2.4): purpose가 마케팅·분석이고 data_origin이 타사가 아닌데 모델이 재이용 활동을 빠뜨리면 `purpose_relation` 분기 쟁점을 규칙이 추가한다(`decided_by: "rule"`, reason "슬롯에 마케팅·분석 목적이 있어 규칙이 추가한 쟁점이다…"). **국외 이전 보장**(classify-v2.5): counterparty=foreign_vendor 또는 storage=foreign인데 확정 `cross_border` 쟁점이 없으면 규칙이 추가한다(`decided_by: "rule"`, reason "슬롯에 해외 업체 또는 해외 보관이 있어 규칙이 추가한 쟁점이다…", 인용 = cross_border 태그 근거).
 - 분기 쟁점 하나에 **여러 슬롯의 조건**이 함께 올 수 있다(classify-v2.4): 예 SaaS 질의에서 `counterparty_use`도 `storage`도 미정이면 `[provide, entrust]` 쟁점 하나의 `branches`에 `{"counterparty_use": "own_use"} → provide`, `{"counterparty_use": "delegated_only"} → entrust`, `{"storage": "ai_training"} → provide`, `{"storage": "domestic_no_train"} → entrust`가 모두 들어간다. 각 분기의 `if`는 여전히 슬롯 하나다. 두 슬롯이 서로 다른 유형을 가리키면(예 delegated_only + ai_training) 3번이 사내 자료로 정한다(학습 이용이면 제공으로 본다).
 
 근거가 없을 때 (`evidences_with_labels: []` 또는 전부 `is_valid: false`):
@@ -241,12 +241,12 @@ cited_ok = {a for e in evidences for a in e.cited_articles} <= set(amended_map) 
 
 ## 5. 공유 fixture 사용법
 
-`tests/fixtures/shared/{scenario}.{search,classify}.json`, 시나리오 4개: `card_co_unknown`(카드사, counterparty_use=unknown), `card_co_own_use`(같은 질의, own_use), `saas_chatbot_overseas`, `purchase_history_ads`. 실제 KB(검색 v3.1)와 실제 LLM 판정(classify-v2.5, gpt-4.1-mini)의 HTTP 응답 그대로다(2026-11-13 재생성; **classify-v2.6 응답으로는 아직 재생성하지 않음** — 쟁점 모양은 같고, 보유 정보의 원래 수집 `collect_use` 쟁점이 v2.6에서는 나오지 않는다는 점만 다르다).
+`tests/fixtures/shared/{scenario}.{search,classify}.json`, 시나리오 4개: `card_co_unknown`(카드사, counterparty_use=unknown), `card_co_own_use`(같은 질의, own_use), `saas_chatbot_overseas`, `purchase_history_ads`. 실제 KB(검색 v3.1)와 실제 LLM 판정(classify-v2.6, gpt-4.1-mini)의 HTTP 응답 그대로다(2026-11-13 동결 시점에 재생성). 광고 fixture에는 정책대로 원래 수집 `collect_use` 확정 쟁점이 없다(purpose_relation 분기 + 광고 보장만).
 
 ```json
 {"scenario": "card_co_unknown", "gold_id": "SCN:counterparty_unknown", "endpoint": "POST /classify",
  "request": {…그대로 보내면 되는 요청 본문…}, "response": {…HTTP 응답 본문…},
- "generated": {"date": "2026-11-13", "kb_mode": "real", "search_version": "v3.1", "classify_version": "classify-v2.5",
+ "generated": {"date": "2026-11-13", "kb_mode": "real", "search_version": "v3.1", "classify_version": "classify-v2.6",
                "classify_model": "gpt-4.1-mini", "embed_model": "text-embedding-3-small"}}
 ```
 - 1번 서버 없이 개발할 때 `response`를 그대로 mock으로 돌려주면 된다(`request`와 짝이 맞는다). 스키마 검증: `from schemas import SearchResponse, ClassifyResponse` 후 `model_validate(f["response"])`.

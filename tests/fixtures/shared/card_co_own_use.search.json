@@ -488,7 +488,7 @@
     "date": "2026-11-13",
     "kb_mode": "real",
     "search_version": "v3.1",
-    "classify_version": "classify-v2.5",
+    "classify_version": "classify-v2.6",
     "classify_model": "gpt-4.1-mini",
     "embed_model": "text-embedding-3-small"
   }

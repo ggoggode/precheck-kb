@@ -44,45 +44,26 @@
     "status": "ok",
     "issues": [
       {
-        "type": "cross_border",
-        "reason": "개인정보를 국외 서버에 저장하고 처리하는 것은 개인정보 보호법 제28조의8에 따른 국외 이전에 해당하며, 클라우드 사업자가 수탁자에 해당할 수 있다.",
-        "decided_by": "rule",
-        "cited_chunk_ids": [
-          "PIPA:28-8:1@v2026-09-11",
-          "GUIDE_UNIFIED:6:n03@v2025-07"
-        ],
-        "evidence_strength": "strong",
-        "branches": []
-      },
-      {
         "type": "entrust",
-        "reason": "개인정보처리자가 제3자에게 개인정보 처리 업무를 위탁하는 경우 위탁계약을 체결해야 하며, 클라우드 사업자가 수탁자에 해당할 수 있다.",
+        "reason": "클라우드 사업자가 개인정보 처리 업무를 위탁받아 처리하는 수탁자에 해당할 수 있으며, 위탁 업무 범위 내에서 처리하는 활동이다.",
         "decided_by": "llm",
         "cited_chunk_ids": [
           "PIPA:26:1@v2026-09-11",
+          "PIPA:26:5@v2026-09-11",
           "GUIDE_UNIFIED:6:n03@v2025-07"
         ],
         "evidence_strength": "strong",
-        "branches": []
-      },
-      {
-        "type": "re_entrust",
-        "reason": "수탁자가 개인정보 처리 업무를 제3자에게 다시 위탁하려면 위탁자의 동의를 받아야 한다.",
-        "decided_by": "llm",
-        "cited_chunk_ids": [
-          "PIPA:26:6@v2026-09-11"
-        ],
-        "evidence_strength": "moderate",
         "branches": []
       },
       {
         "type": null,
-        "reason": "수탁자가 받은 데이터를 AI 학습 등 자기 목적에 사용하는지 여부에 따라 제3자 제공 또는 처리 위탁으로 분류된다.",
+        "reason": "수탁자가 받은 데이터를 AI 학습 등 자기 목적에 사용하는지 여부에 따라 제3자 제공 또는 처리 위탁으로 갈린다.",
         "decided_by": "rule",
         "cited_chunk_ids": [
+          "PIPA:26:5@v2026-09-11",
           "GUIDE_UNIFIED:6:n03@v2025-07"
         ],
-        "evidence_strength": "weak",
+        "evidence_strength": "strong",
         "branches": [
           {
             "if": {
@@ -97,6 +78,26 @@
             "type": "entrust"
           }
         ]
+      },
+      {
+        "type": "re_entrust",
+        "reason": "수탁자가 위탁받은 업무를 다시 위탁하는 경우로, 위탁자의 동의를 받아야 한다.",
+        "decided_by": "llm",
+        "cited_chunk_ids": [
+          "PIPA:26:6@v2026-09-11"
+        ],
+        "evidence_strength": "moderate",
+        "branches": []
+      },
+      {
+        "type": "cross_border",
+        "reason": "업체 서버가 국외에 있어 개인정보를 국외로 이전하여 보관하는 활동이다.",
+        "decided_by": "rule",
+        "cited_chunk_ids": [
+          "PIPA:28-8:1@v2026-09-11"
+        ],
+        "evidence_strength": "moderate",
+        "branches": []
       }
     ],
     "risk_factors": [],
@@ -104,7 +105,7 @@
       {
         "party": "entruster",
         "code": "PIPA:26:1",
-        "text": "개인정보처리자는 업무위탁 시 위탁업무 수행 목적 외 개인정보 처리 금지, 기술적·관리적 보호조치 등 안전한 관리 사항을 포함한 문서로 계약을 체결해야 한다.",
+        "text": "개인정보처리자는 제3자에게 개인정보 처리 업무를 위탁하는 경우 위탁업무 수행 목적 외 개인정보 처리 금지, 기술적·관리적 보호조치 등 대통령령으로 정한 사항을 포함한 문서로 계약해야 한다.",
         "cited_chunk_ids": [
           "PIPA:26:1@v2026-09-11"
         ]
@@ -120,7 +121,7 @@
       {
         "party": "entrustee",
         "code": "PIPA:26:6",
-        "text": "수탁자가 개인정보 처리 업무를 다시 위탁하려면 위탁자의 동의를 받아야 한다.",
+        "text": "수탁자가 개인정보 처리 업무를 다시 제3자에게 위탁하려면 위탁자의 동의를 받아야 한다.",
         "cited_chunk_ids": [
           "PIPA:26:6@v2026-09-11"
         ]
@@ -128,7 +129,7 @@
       {
         "party": "provider",
         "code": "PIPA:28-8:1",
-        "text": "개인정보처리자는 개인정보를 국외로 이전할 때 정보주체의 별도 동의를 받거나 법률상 예외에 해당하는 경우에만 이전할 수 있다.",
+        "text": "개인정보처리자는 개인정보를 국외로 제공·처리위탁·보관할 때 정보주체 동의 등 법률에서 정한 요건을 충족해야 한다.",
         "cited_chunk_ids": [
           "PIPA:28-8:1@v2026-09-11"
         ]
@@ -141,7 +142,7 @@
     "date": "2026-11-13",
     "kb_mode": "real",
     "search_version": "v3.1",
-    "classify_version": "classify-v2.5",
+    "classify_version": "classify-v2.6",
     "classify_model": "gpt-4.1-mini",
     "embed_model": "text-embedding-3-small"
   }

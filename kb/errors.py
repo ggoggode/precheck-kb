@@ -18,6 +18,13 @@ class NotFoundError(Exception):
         self.message = message
 
 
+class InvalidInputError(Exception):
+    """Semantically invalid input that pydantic cannot catch (e.g. an unregistered law code) → 400 INVALID_INPUT."""
+
+    def __init__(self, message: str):
+        self.message = message
+
+
 class UpstreamError(RuntimeError):
     """A dependency (e.g. the classifier's LLM API) failed or returned unusable output → 502 HTTP_ERROR."""
 
@@ -35,6 +42,10 @@ def install(app: FastAPI) -> None:
             f"{'.'.join(str(p) for p in e.get('loc', ()))}: {e.get('msg')}" for e in exc.errors()
         )
         return error_response(400, "INVALID_INPUT", details or "invalid input", rid if isinstance(rid, str) else None)
+
+    @app.exception_handler(InvalidInputError)
+    async def _invalid(_: Request, exc: InvalidInputError) -> JSONResponse:
+        return error_response(400, "INVALID_INPUT", exc.message, None)
 
     @app.exception_handler(NotFoundError)
     async def _not_found(_: Request, exc: NotFoundError) -> JSONResponse:

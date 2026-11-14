@@ -117,6 +117,7 @@ class JobStatus(StrEnum):
 
 
 class JobStage(StrEnum):
+    fetch = "fetch"  # law API call (law_sync only); added 2026-11-14, decisions #80
     parse = "parse"
     chunk = "chunk"
     embed = "embed"

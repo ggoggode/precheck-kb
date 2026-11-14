@@ -1,5 +1,6 @@
 """precheck-kb API. KB_MODE=real(기본 사용 경로): Postgres + pgvector 검색. 판정은 CLASSIFIER_MODE=llm이면 LLM
-(CLASSIFY_VERSION=v2 기본), 아니면 고정 예시. 적재 job은 아직 고정 예시. 연동 규칙: INTEGRATION.md, 스냅샷: openapi.json.
+(CLASSIFY_VERSION=v2 기본), 아니면 고정 예시. 법령 동기화 job(/kb/laws/sync)은 실제(ingest 파이프라인 + kb.ingest_jobs), 문서 업로드는 고정 예시.
+연동 규칙: INTEGRATION.md, 스냅샷: openapi.json.
 KB_MODE=dummy(오프라인 모드): 모든 응답이 kb/data fixture와 메모리 job. DB·API 키 없이 계약 테스트·프론트 작업용."""
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -19,9 +20,15 @@ def startup(env_file: Path = ENV_FILE) -> str:
     import 시점이 아니라 lifespan에서 부른다: 테스트가 kb.main을 import해도 .env(KB_MODE=real 등)를 읽지 않게."""
     if env_file.is_file():
         load_dotenv(env_file, override=False)
+    jobs = deps.get_job_service()
     line = (f"startup kb_mode={deps.kb_mode()} repository={type(deps.get_repository()).__name__} "
-            f"classifier={type(deps.get_classifier()).__name__}")
+            f"classifier={type(deps.get_classifier()).__name__} jobs={type(jobs).__name__}")
     startup_logger.info(line)
+    reap = getattr(jobs, "reap_on_startup", None)  # real jobs: queued/running rows from a dead process → failed
+    if reap is not None:
+        reaped = reap()
+        if reaped:
+            startup_logger.info(f"startup reaped {len(reaped)} unfinished ingest job(s): {', '.join(reaped)}")
     return line
 
 

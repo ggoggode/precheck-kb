@@ -23,6 +23,8 @@ PREC_SEARCH = {"PrecSearch": {"prec": [
     {"사건번호": "2016도13263", "판례일련번호": "184700", "선고일자": "2017.04.07"},
 ]}}
 LAW_BODY = {"법령": {"기본정보": {"시행일자": "20260911"}, "조문": {"조문단위": []}}}
+EFLAW_SEARCH = json.loads((Path(__file__).parent / "fixtures" / "eflaw_search_pipa.json").read_text(encoding="utf-8"))
+EFLAW_BODY = {"법령": {"기본정보": {"시행일자": "20251002"}, "조문": {"조문단위": []}}}
 PREC_BODY = {"PrecService": {"사건번호": "2016도13263", "판례내용": "【이 유】 ..."}}
 
 
@@ -44,7 +46,10 @@ def api_with(handler, calls: list | None = None) -> fetch.LawApi:
 def router(request: httpx.Request) -> dict:
     target = request.url.params["target"]
     if request.url.path.endswith("lawSearch.do"):
-        return LAW_SEARCH if target == "law" else PREC_SEARCH
+        return {"law": LAW_SEARCH, "eflaw": EFLAW_SEARCH}.get(target, PREC_SEARCH)
+    if target == "eflaw":
+        assert request.url.params["efYd"] == "20251002"
+        return EFLAW_BODY
     return LAW_BODY if target == "law" else PREC_BODY
 
 
@@ -101,6 +106,54 @@ def test_service_not_found(tmp_path):
         return LAW_SEARCH if r.url.path.endswith("lawSearch.do") else {"Law": "일치하는 법령이 없습니다."}
     with pytest.raises(fetch.FetchError, match="lawService"):
         fetch.fetch_law_api(source(), api_with(h), tmp_path)
+
+
+def test_history_hits_newest_before_current_one_per_date():
+    hits = EFLAW_SEARCH["LawSearch"]["law"]
+    got = fetch.history_hits(source(), hits, "2026-09-11", 2)
+    assert [(h["시행일자"], h["법령일련번호"]) for h in got] == [("20251002", "270351"), ("20250313", "248613")]
+    assert fetch.history_hits(source(), hits, "2026-09-11", 0) == []
+    # 시행예정 rows (later than the current 시행일자) and other titles never qualify
+    assert all(fetch.iso(h["시행일자"]) < "2026-09-11" for h in fetch.history_hits(source(), hits, "2026-09-11", 9))
+    assert len(fetch.history_hits(source(), hits, "2026-09-11", 9)) == 3
+
+
+def test_history_fetches_previous_version_via_eflaw(tmp_path):
+    calls: list[httpx.Request] = []
+    api = api_with(router, calls)
+    cur = fetch.fetch_law_api(source(), api, tmp_path)
+    got = fetch.fetch_history(source(), api, tmp_path, cur.date, 1)
+    assert [(f.target, f.id, f.date, f.skipped) for f in got] == [("eflaw", "270351", "2025-10-02", False)]
+    assert got[0].path == tmp_path / "PIPA" / "2025-10-02.json"
+    assert json.loads(got[0].path.read_text()) == EFLAW_BODY
+    svc = [c for c in calls if c.url.path.endswith("lawService.do")]
+    assert [(c.url.params["target"], c.url.params["MST"]) for c in svc] == [("law", "283839"), ("eflaw", "270351")]
+    assert svc[1].url.params["efYd"] == "20251002"
+    meta = json.loads(got[0].path.with_suffix(".meta.json").read_text())
+    assert meta["target"] == "eflaw" and meta["efYd"] == "20251002" and "secret-oc" not in json.dumps(meta)
+    # second run: lawSearch only, no lawService
+    calls.clear()
+    again = fetch.fetch_history(source(), api, tmp_path, cur.date, 1)
+    assert again[0].skipped and [c.url.path for c in calls] == ["/DRF/lawSearch.do"]
+
+
+def test_history_only_for_law_target_and_positive_n(tmp_path):
+    calls: list[httpx.Request] = []
+    api = api_with(router, calls)
+    assert fetch.fetch_history(source(), api, tmp_path, "2026-09-11", 0) == []
+    prec = source(doc_code="PREC", source_type="precedent", chunk_id="PREC:2016do13263",
+                  acquisition={"method": "law_api", "target": "prec", "query": "2016도13263"})
+    assert fetch.fetch_history(prec, api, tmp_path, "2017-04-07", 1) == []
+    assert calls == []
+
+
+def test_run_prints_history_line_when_manifest_asks(tmp_path):
+    s = source(acquisition={"method": "law_api", "target": "law", "query": "개인정보 보호법", "history_versions": 1})
+    m = manifest.Manifest(defaults={"raw_dir": str(tmp_path), **DEFAULTS}, sources=[s])
+    lines: list[str] = []
+    assert fetch.run(m, doc=None, sample=False, method=None, api=api_with(router), out=lines.append) == 0
+    assert [ln.split()[0:3] for ln in lines] == [["fetched", "PIPA", "law"], ["fetched", "PIPA", "eflaw"]]
+    assert "date=2025-10-02" in lines[1]
 
 
 def test_unsupported_target(tmp_path):

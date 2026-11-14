@@ -24,6 +24,10 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
     ports:
       - "${APP_PORT:-8000}:8000"
+    volumes:
+      # real /kb/laws/sync writes data/raw|parsed|chunks (the image only carries the manifest, tags and exclude list);
+      # LAW_OC comes from .env via env_file
+      - ./data:/app/data
     depends_on:
       db:
         condition: service_healthy

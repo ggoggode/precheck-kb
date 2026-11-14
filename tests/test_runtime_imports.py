@@ -1,4 +1,5 @@
-"""Runtime packages (kb/, schemas/) must not import db/ or ingest/: the Docker image ships only kb/ and schemas/."""
+"""Runtime packages (kb/, schemas/) must not import db/ or ingest/: the Docker image ships kb/ and schemas/ plus,
+only for the real law sync, ingest/ and db/ (ALLOWED). Everything else in kb/ stays free of them."""
 import ast
 from pathlib import Path
 
@@ -7,6 +8,8 @@ import pytest
 ROOT = Path(__file__).parents[1]
 RUNTIME = ("kb", "schemas")
 FORBIDDEN = ("db", "ingest")
+# the real JobService runs the ingest pipeline in-process (2026-11-14, docs/human/08-laws-sync-design.md)
+ALLOWED = {"kb/real/jobs.py": ("db", "ingest")}
 
 
 def _imports(path: Path) -> list[str]:
@@ -23,5 +26,6 @@ def _imports(path: Path) -> list[str]:
 @pytest.mark.parametrize("path", sorted(p for pkg in RUNTIME for p in (ROOT / pkg).rglob("*.py")),
                          ids=lambda p: str(p.relative_to(ROOT)))
 def test_runtime_module_does_not_import_dev_packages(path):
-    bad = [n for n in _imports(path) if n.split(".")[0] in FORBIDDEN]
+    allowed = ALLOWED.get(str(path.relative_to(ROOT)), ())
+    bad = [n for n in _imports(path) if n.split(".")[0] in FORBIDDEN and n.split(".")[0] not in allowed]
     assert not bad, f"{path.relative_to(ROOT)} imports {bad}; runtime code may only use kb/ and schemas/"

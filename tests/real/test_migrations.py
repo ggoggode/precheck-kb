@@ -17,7 +17,7 @@ def test_repo_migrations_are_ordered_and_rendered():
 def test_v1_tables_only():
     sql = "\n".join(m.sql for m in migrate.discover(dim=8))
     tables = {line.split()[2] for line in sql.splitlines() if line.startswith("CREATE TABLE")}
-    assert tables == {"kb.documents", "kb.chunks", "kb.chunk_embeddings"}
+    assert tables == {"kb.documents", "kb.chunks", "kb.chunk_embeddings", "kb.ingest_jobs"}  # 005: jobs (2026-11-14)
     assert "internal" not in sql
     assert "USING hnsw (embedding vector_cosine_ops)" in sql
     assert "PRIMARY KEY (chunk_id, model)" in sql

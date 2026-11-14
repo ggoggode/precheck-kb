@@ -13,8 +13,8 @@ TEST_UNSET := env -u KB_MODE -u DATABASE_URL -u TEST_DATABASE_URL -u CLASSIFIER_
 
 PORT ?= 8000
 
-run:  ## API server on :$(PORT) (KB_MODE etc. from .env); `make run PORT=8001`
-	$(LOAD_ENV) .venv/bin/uvicorn kb.main:app --port $(PORT)
+run:  ## API server on :$(PORT) (KB_MODE etc. from .env); `make run PORT=8001`. One worker: law_sync runs in-process (stated limitation)
+	$(LOAD_ENV) .venv/bin/uvicorn kb.main:app --port $(PORT) --workers 1
 
 # LABEL: baseline | v2-default | v2.1 | A | B | C joined by + (e.g. LABEL=A+B); empty → all six runs
 LABEL ?=
@@ -49,8 +49,8 @@ DUMP_DIR := data/dump
 DUMP ?=
 CONFIRM ?=
 
-db-dump:  ## pg_dump custom format, kb schema only → data/dump/precheck_kb_<date>.dump (gitignored)
-	@$(LOAD_ENV) mkdir -p $(DUMP_DIR); out="$(DUMP_DIR)/precheck_kb_$$(date +%Y-%m-%d).dump"; \
+db-dump:  ## pg_dump custom format, kb schema only → data/dump/precheck_kb_<date>T<HHMM>.dump (gitignored; same-day dumps never overwrite)
+	@$(LOAD_ENV) mkdir -p $(DUMP_DIR); out="$(DUMP_DIR)/precheck_kb_$$(date +%Y-%m-%dT%H%M).dump"; \
 	docker compose exec -T db pg_dump -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -Fc -n kb --no-owner --no-privileges > "$$out" \
 	&& ls -lh "$$out"
 

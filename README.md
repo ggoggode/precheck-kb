@@ -18,8 +18,8 @@ PreCheck는 B2C 커머스·멤버십 플랫폼의 담당자가 "이 개인정보
 |---|---|---|---|
 | Python 3.12 이상 (`python3.12` 또는 `python3.13`) | 필요 | 필요 | 필요 |
 | Docker Desktop (compose v2) | 불필요 | 필요 | 필요 |
-| 팀원이 전달한 DB 덤프 파일 `precheck_kb_<날짜>.dump` | 불필요 | 필요 | 불필요 |
-| OpenAI API 키 (`/search` 질의 임베딩 1회당 유료, 소액) | 불필요 | 필요 | 필요 (적재 임베딩 993건 포함) |
+| 팀원이 전달한 DB 덤프 파일 `precheck_kb_<날짜>T<시분>.dump` | 불필요 | 필요 | 불필요 |
+| OpenAI API 키 (`/search` 질의 임베딩 1회당 유료, 소액) | 불필요 | 필요 | 필요 (적재 임베딩 1,219건 포함) |
 | 국가법령정보 Open API OC 키 + 호출 IP 등록 | 불필요 | 불필요 | 필요 |
 | 안내서 PDF 3개 (아래 "데이터 출처") | 불필요 | 불필요 | 필요 |
 
@@ -38,12 +38,12 @@ python3.13 -m venv .venv                      # 예: Homebrew python@3.13. `comm
 ```bash
 make test
 ```
-예상 결과: `326 passed, 64 deselected in ...s` (DB 테스트 64개는 건너뜀).
+예상 결과: `342 passed, 73 deselected in ...s` (DB 테스트 73개는 건너뜀).
 
 ```bash
 KB_MODE=dummy .venv/bin/uvicorn kb.main:app --port 8000
 ```
-예상 결과: 로그에 `startup kb_mode=dummy repository=FixtureRepository classifier=FixtureClassifier`, 그리고 `Uvicorn running on http://127.0.0.1:8000`. 브라우저로 <http://localhost:8000/docs>. 확인 방법은 아래 "동작 확인".
+예상 결과: 로그에 `startup kb_mode=dummy repository=FixtureRepository classifier=FixtureClassifier jobs=InMemoryJobService`, 그리고 `Uvicorn running on http://127.0.0.1:8000`. 브라우저로 <http://localhost:8000/docs>. 확인 방법은 아래 "동작 확인".
 
 ## 실행 경로 B — DB 덤프 복원 (팀원 기본 경로)
 
@@ -65,8 +65,8 @@ make db-up
 예상 결과: `Container precheck-kb-db-1  Healthy`(컨테이너 이름 앞부분은 디렉터리 이름 = compose 프로젝트 이름). 처음에는 이미지(pgvector/pgvector:0.8.7-pg16)를 받느라 1~2분 걸린다. 5432가 이미 쓰이고 있거나 같은 이름의 클론이 둘이면 "자주 막히는 곳".
 
 ```bash
-mkdir -p data/dump && cp <받은 파일>/precheck_kb_2026-11-14.dump data/dump/
-make db-restore DUMP=data/dump/precheck_kb_2026-11-14.dump CONFIRM=1
+mkdir -p data/dump && cp <받은 파일>/precheck_kb_2026-11-14T2136.dump data/dump/
+make db-restore DUMP=data/dump/precheck_kb_2026-11-14T2136.dump CONFIRM=1
 ```
 `db-restore`는 먼저 마이그레이션을 적용하고(`applied 001_init.sql …` 4줄, 두 번째부터는 `up to date`), **어느 데이터베이스(컨테이너·compose 프로젝트)에 복원하는지 출력한 뒤** `CONFIRM=1`이 없으면 `refusing without CONFIRM=1`로 멈춘다. `--clean`으로 그 DB의 `kb` 테이블을 지우고 다시 만들기 때문이다. `DUMP`가 없거나 파일이 없으면 실행하지 않는다. 출력된 대상이 내 컨테이너인지 확인하고 `CONFIRM=1`을 붙인다. 예상 결과(마지막 표):
 
@@ -81,7 +81,7 @@ make db-restore DUMP=data/dump/precheck_kb_2026-11-14.dump CONFIRM=1
  QA@v2025-12             | qa          |     99
  SPAM_GUIDE@v2025-12     | guide       |    150
 ```
-합계 993개 청크. 덤프에는 안내서 원문이 들어 있다(**무단전재 금지** 자료). 팀 안에서만 직접 전달하고 어디에도 커밋·업로드하지 않는다(`data/dump/`는 gitignore).
+합계 1,219개 청크(검색 대상 993 + 개인정보 보호법 직전 판 superseded 226). 덤프에는 안내서 원문이 들어 있다(**무단전재 금지** 자료). 팀 안에서만 직접 전달하고 어디에도 커밋·업로드하지 않는다(`data/dump/`는 gitignore).
 
 ```bash
 make run
@@ -97,10 +97,10 @@ make db-up
 make migrate                 # db/migrations/*.sql 적용. 예상: 4개 적용 로그, 재실행하면 아무것도 안 함
 # 안내서 PDF 3개를 받아 이 이름으로 둔다 (커밋 금지):
 #   data/raw/GUIDE_UNIFIED/v2025-07.pdf  data/raw/SPAM_GUIDE/v2025-12.pdf  data/raw/QA/v2025-12.pdf
-make ingest-sample           # fetch(법령 API) → parse → chunk → load(+임베딩 993건, 유료 소액)
+make ingest-sample           # fetch(법령 API) → parse → chunk → load(+임베딩 1,219건, 유료 소액)
 make run
 ```
-fetch가 `law API rejected the request`로 멈추면 OC 키의 호출 IP 등록이 안 된 것이다("자주 막히는 곳"). 단계별 실행: `.venv/bin/python -m ingest {fetch|parse|chunk|load|all} [--doc CODE] [--sample] [--reembed]`, 재청킹·재임베딩은 `make reindex`.
+fetch가 `law API rejected the request`로 멈추면 OC 키의 호출 IP 등록이 안 된 것이다("자주 막히는 곳"). 단계별 실행: `.venv/bin/python -m ingest {fetch|parse|chunk|load|all} [--doc CODE] [--sample] [--reembed]`, 재청킹·재임베딩은 `make reindex`. **`python -m ingest`는 `.env`를 읽지 않는다**(`LAW_OC is not set` / `DATABASE_URL is not set`로 멈춤): `make` 타깃을 쓰거나, 먼저 `set -a; . ./.env; set +a`로 셸에 올린 뒤 실행한다.
 
 ## .env 항목
 
@@ -182,6 +182,7 @@ python3 -c 'import json; print(json.dumps(json.load(open("tests/fixtures/shared/
 | 응답 `text`가 `[DUMMY]`로 시작, chunk_id가 `PIPA:17:1@v2023-09-15` 같은 옛 날짜 | 오프라인 모드로 떠 있다. `.env`의 `KB_MODE=real`을 확인하고, 셸에 `KB_MODE=dummy`가 export돼 있지 않은지(`echo $KB_MODE`) 확인. 시작 로그의 `kb_mode=`가 기준 |
 | `/search`가 502 또는 시작 시 `KB_MODE=real needs ...` | 임베딩 키(`OPENAI_API_KEY`)가 없거나 틀렸다. 셸에 export된 옛 키가 `.env`보다 우선한다(`unset OPENAI_API_KEY`) |
 | `make ingest-sample`이 `law API rejected the request` | `LAW_OC`가 없거나 Open API에 등록한 호출 IP가 지금 IP와 다르다(국가법령정보 공동활용은 IP 등록제). 경로 B에서는 fetch가 필요 없다 |
+| `POST /kb/laws/sync`의 job이 `status=failed, stage=fetch` | **예상된 동작**: 이 서버의 IP가 Open API에 등록돼 있지 않거나(`law API rejected the request`), `LAW_OC`가 없거나, 법령 API가 점검 중(`302 Found` → 점검 페이지. 2026-11-14 확인: 11/13 21:00~11/14 21:00 점검)이다. KB는 바뀌지 않았고, IP 등록 뒤 다시 POST하면 된다. error에는 URL·키가 들어가지 않는다 |
 | `make db-restore`가 바로 멈춤 | `DUMP=` 경로가 없거나 파일이 없거나 `CONFIRM=1`이 없다. 출력된 대상 DB를 확인하고 다시 |
 | `make db-restore`에서 `type "vector" does not exist` | 마이그레이션이 안 돌았다(`db-restore`가 먼저 돌리지만 `DATABASE_URL`이 틀리면 건너뛴다). `make migrate`가 성공하는지 먼저 |
 | `make test`가 `.env`(KB_MODE=real 등)에 영향을 받지 않는 이유 | Makefile이 테스트 타깃에서 `KB_MODE`·`DATABASE_URL`·`CLASSIFIER_MODE`·`KB_SEARCH_*`를 지우고(`TEST_UNSET`), 서버는 `.env`를 import 시점이 아니라 시작(lifespan)에서만 읽는다. 그래서 테스트는 항상 오프라인 모드로 돈다. DB 테스트는 `make test-db`(`_test` DB에 fixture 적재) |
@@ -205,8 +206,8 @@ python3 -c 'import json; print(json.dumps(json.load(open("tests/fixtures/shared/
 | `GET /kb/articles/{article_key}/history` | **[provisional]** 조 단위 개정 이력(항 키는 조로 자름). 지금은 법령 판이 하나라 1건 |
 | `GET /kb/documents` | 문서 목록(`?source_type=`) |
 | `POST /kb/documents` | 문서 업로드 → 202 job. **고정 예시 응답**(적재 안 됨) |
-| `POST /kb/laws/sync` | 법령 동기화 → 202 job. **고정 예시 응답**(적재는 `python -m ingest`) |
-| `GET /kb/jobs/{job_id}` | job 상태. **고정 예시**(메모리, 재시작 시 초기화) |
+| `POST /kb/laws/sync` | 법령 동기화 → 202 job. **실제**(`KB_MODE=real`): fetch(법령 API) → parse → chunk → embed를 서버 안 스레드가 돌리고 `kb.ingest_jobs`에 기록. body 생략 = PIPA·PIPA_DECREE·NETWORK_ACT, 모르는 코드 400. 한 번에 하나만(진행 중이면 그 job_id 반환). 같은 판이면 `changed_articles=[]`·임베딩 0. 실패하면 KB는 그대로 |
+| `GET /kb/jobs/{job_id}` | job 상태(`stage`는 running·failed만: fetch|parse|chunk|embed, `chunk_count`는 upsert한 청크 수, `changed_articles`는 해시가 달라진 조 키). 서버가 재시작되면 진행 중이던 job은 failed로 남는다 |
 | `GET /health` | `{"status":"ok"}` |
 
 [provisional]은 법령 API 확인 뒤 형식이 바뀔 수 있다.
@@ -228,7 +229,7 @@ make test-db                        # _test DB에 fixture 적재 후 계약 테�
 ## DB 덤프 만들기 (팀원에게 전달)
 
 ```bash
-make db-dump      # → data/dump/precheck_kb_<오늘>.dump (pg_dump custom, kb 스키마만, 약 6 MB)
+make db-dump      # → data/dump/precheck_kb_<오늘>T<시분>.dump (pg_dump custom, kb 스키마만, 약 6 MB; 같은 날 여러 번 떠도 덮어쓰지 않음)
 ```
 덤프·복원은 db 컨테이너 안의 pg_dump/pg_restore를 쓰므로 호스트에 Postgres 도구가 없어도 된다. 덤프에는 안내서 원문(무단전재 금지)이 들어 있다. **메신저·드라이브로 팀 안에서만 직접 전달하고 커밋·공개 업로드하지 않는다.** 받은 쪽은 경로 B의 `make db-restore DUMP=... CONFIRM=1`.
 
@@ -238,7 +239,11 @@ make db-dump      # → data/dump/precheck_kb_<오늘>.dump (pg_dump custom, kb 
 make docker-run                 # precheck-kb:real 이미지 빌드 후 호스트 DB로 실행 (db-up + 적재/복원 필요, DOCKER_PORT=8000)
 # 오프라인 모드만: docker build -t precheck-kb . && docker run --rm -p 8000:8000 -e KB_MODE=dummy precheck-kb
 ```
-이미지에는 `kb/`·`schemas/`·`requirements.txt`만 들어간다.
+이미지에는 `kb/`·`schemas/`·`requirements.txt`와, 실제 법령 동기화를 위해 `ingest/`·`db/`·`data/sources.yaml`·`data/tags/`·`data/eval/exclude_ids.txt`가 들어간다(85 MB). `data/raw|parsed|chunks`는 이미지에 없고 compose가 `./data`를 볼륨으로 붙인다. `LAW_OC`는 `.env`에서 `env_file`로 들어간다.
+
+**알려진 한계(의도된 것)**
+- 서버는 **uvicorn worker 1개**로 돈다(`make run`이 `--workers 1`로 고정, Dockerfile CMD도 1개). 법령 동기화가 서버 프로세스 안의 스레드에서 돌기 때문이다. 여러 worker로 띄우면 동시 실행 보호(DB 유니크 인덱스)는 유지되지만 재시작 정리(reaper)가 다른 worker의 job을 failed로 바꿀 수 있다.
+- `POST /kb/laws/sync`에는 **인증이 없다**. 사내 네트워크 안에서만 노출한다는 전제다.
 
 ## 데이터 출처
 
@@ -250,7 +255,7 @@ make docker-run                 # precheck-kb:real 이미지 빌드 후 호스�
 
 | 자료명 | target | 수집 기준 | 비고 |
 |---|---|---|---|
-| 개인정보 보호법 | `law` | 현행, 시행일자로 저장 | 적재됨 |
+| 개인정보 보호법 | `law` (+ `eflaw`) | 현행 + 직전 판 1개(`acquisition.history_versions: 1`, 시행일 기준 연혁, `python -m ingest fetch` 전용), 시행일자로 저장 | 적재됨(2026-09-11 현행, 2025-10-02 superseded) |
 | 개인정보 보호법 시행령 | `law` | 현행, 시행일자로 저장 | 적재됨 |
 | 정보통신망 이용촉진 및 정보보호 등에 관한 법률 | `law` | 현행, 시행일자로 저장 | 적재됨, 일부 조만(`acquisition.select`) |
 | 정보통신망법 시행령 (광고성 정보 관련 조문) | `law` | 현행 | 미적재, 조 TBD |

@@ -49,6 +49,7 @@ make docker-run
 - `CLASSIFIER_MODE=llm` — 실제 판정. `OPENAI_API_KEY`와 `CLASSIFY_MODEL`(기본값 없음, 예 `gpt-4.1-mini`)이 필요하고, 없으면 시작 시 실패한다. 지정하지 않으면 `/classify`는 고정 예시 응답.
 - `CLASSIFY_VERSION=v2|v1.1` — llm 모드의 계열. 기본 v2(판정표). v1.1은 모델이 유형·분기를 직접 낸다.
 - 판정 1회 = OpenAI chat completions 1회(strict JSON 스키마, temperature 0). 호출 실패·응답 불량은 502.
+- 시간: LLM 호출 타임아웃 90초(`kb/real/llm.py`), 평소 판정 1회 3~4초(`docs/human/experiments.md`). 전송 오류·429·5xx는 1번이 최대 3회(1·2·4초 대기) 재시도하므로 최악의 경우 응답까지 수 분이 걸릴 수 있다. 호출 쪽 타임아웃은 120초 이상을 권장한다.
 
 테스트는 `make test`(DB·네트워크 없음). 계약 테스트 `tests/contract/`는 오프라인 모드와 실제 저장소(`make test-db`) 둘 다로 돈다.
 
@@ -168,7 +169,7 @@ make docker-run
 ```
 에러
 - 400 `INVALID_INPUT`: 예 `"message": "body.evidences_with_labels: Field required"`
-- 502 `HTTP_ERROR`: LLM 호출 실패·응답 불량(llm 모드). 재시도는 호출 쪽 몫이다(1번은 재시도하지 않는다).
+- 502 `HTTP_ERROR`: LLM 호출 실패·응답 불량(llm 모드). 전송 오류와 429·5xx는 1번이 3회 재시도한 뒤 502를 돌려준다. 그 이후의 재시도는 호출 쪽 몫이다(`decided_by: rule` 부분은 같은 답, `llm` 부분은 흔들릴 수 있다).
 
 ### GET /kb/chunks/{chunk_id}
 

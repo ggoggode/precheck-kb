@@ -9,10 +9,12 @@ LOAD_ENV := set -a; [ ! -f .env ] || . ./.env; set +a;
 TEST_UNSET := env -u KB_MODE -u DATABASE_URL -u TEST_DATABASE_URL -u CLASSIFIER_MODE -u CLASSIFY_VERSION -u CLASSIFY_MODEL \
 	-u KB_SEARCH_CITATION_EXPANSION -u KB_SEARCH_TERM_EXPANSION -u KB_SEARCH_HYBRID -u KB_SEARCH_TERMS_PATH
 
-.PHONY: run eval-search eval-classify eval-e2e openapi fixtures db-up migrate test test-db ingest-sample ingest-all reindex docker-run
+.PHONY: run eval-search eval-classify eval-e2e openapi fixtures db-up migrate db-dump db-restore test test-db ingest-sample ingest-all reindex docker-run
 
-run:  ## API server on :8000 (KB_MODE etc. from .env)
-	$(LOAD_ENV) .venv/bin/uvicorn kb.main:app --port 8000
+PORT ?= 8000
+
+run:  ## API server on :$(PORT) (KB_MODE etc. from .env); `make run PORT=8001`
+	$(LOAD_ENV) .venv/bin/uvicorn kb.main:app --port $(PORT)
 
 # LABEL: baseline | v2-default | v2.1 | A | B | C joined by + (e.g. LABEL=A+B); empty → all six runs
 LABEL ?=
@@ -40,6 +42,28 @@ db-up:  ## start Postgres+pgvector and wait until healthy
 
 migrate:  ## apply pending db/migrations/*.sql
 	$(LOAD_ENV) $(PY) -m db.migrate
+
+# DB dump/restore for teammates (ops only). The dump holds guide text (무단전재 금지): share privately, never commit.
+# pg_dump/pg_restore run inside the db container of THIS compose project, so no host Postgres tools are needed.
+DUMP_DIR := data/dump
+DUMP ?=
+CONFIRM ?=
+
+db-dump:  ## pg_dump custom format, kb schema only → data/dump/precheck_kb_<date>.dump (gitignored)
+	@$(LOAD_ENV) mkdir -p $(DUMP_DIR); out="$(DUMP_DIR)/precheck_kb_$$(date +%Y-%m-%d).dump"; \
+	docker compose exec -T db pg_dump -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -Fc -n kb --no-owner --no-privileges > "$$out" \
+	&& ls -lh "$$out"
+
+db-restore: migrate  ## restore a db-dump into this project's compose db (DROPS and recreates the kb tables); `make db-restore DUMP=<path> CONFIRM=1`
+	@[ -n "$(DUMP)" ] || { echo "db-restore: set DUMP=data/dump/precheck_kb_YYYY-MM-DD.dump" >&2; exit 1; }
+	@[ -f "$(DUMP)" ] || { echo "db-restore: file not found: $(DUMP)" >&2; exit 1; }
+	@$(LOAD_ENV) echo "db-restore: target = database '$$POSTGRES_DB' in container $$(docker compose ps -q db | cut -c1-12) (compose project $$(docker compose config --format json | $(PY) -c 'import json,sys; print(json.load(sys.stdin)["name"])'))"; \
+	echo "db-restore: --clean drops the kb tables there first, then loads $(DUMP)"; \
+	[ "$(CONFIRM)" = "1" ] || { echo "db-restore: refusing without CONFIRM=1" >&2; exit 1; }; \
+	docker compose exec -T db pg_restore -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" \
+	  --clean --if-exists --no-owner --no-privileges --exit-on-error -n kb < "$(DUMP)" \
+	&& docker compose exec -T db psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c \
+	  "select d.document_id, d.source_type, count(c.chunk_id) as chunks from kb.documents d left join kb.chunks c on c.document_id = d.document_id group by 1, 2 order by 1;"
 
 test:  ## fast tests (no network, no db); KB_MODE/DATABASE_URL/CLASSIFIER_MODE/KB_SEARCH_* unset
 	$(TEST_UNSET) $(PY) -m pytest -q

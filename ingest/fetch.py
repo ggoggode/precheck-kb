@@ -4,6 +4,10 @@ law_api (target law): lawSearch → exact 법령명한글 == acquisition.query �
     saved as data/raw/{doc}/{시행일자 ISO}.json
 law_api (target prec): lawSearch → exact 사건번호 == acquisition.query → 판례일련번호 → lawService.
     saved as data/raw/{doc}/{case id from manifest chunk_id, e.g. 2016do13263}.json
+history (acquisition.history_versions: N, law only, CLI `python -m ingest fetch` — not the sync job):
+    lawSearch target=eflaw lists one row per 시행일자 (the same MST can appear with several 시행일자);
+    the N versions in force right before the current one → lawService target=eflaw&MST=&efYd= →
+    data/raw/{doc}/{시행일자 ISO}.json, same body shape as target=law (verified 2026-11-14).
 Each raw file gets a sidecar {name}.meta.json (ids, dates, search hit minus the detail link,
 which echoes the OC key). The raw file is the lawService response body, unmodified.
 manual_download: only checks save_path; missing → print landing_url and skip (not an error).
@@ -23,6 +27,7 @@ SEARCH_DISPLAY = 100
 # per target: (search list key, service root key, exact-match field, id field, id param)
 TARGETS = {
     "law": ("LawSearch", "law", "법령", "법령명한글", "법령일련번호", "MST"),
+    "eflaw": ("LawSearch", "law", "법령", "법령명한글", "법령일련번호", "MST"),  # 시행일 기준 연혁 (keys seen 2026-11-14)
     "prec": ("PrecSearch", "prec", "PrecService", "사건번호", "판례일련번호", "ID"),
 }
 
@@ -79,9 +84,9 @@ class LawApi:
             raise FetchError(f"unexpected search response keys: {list(body)}")
         return _as_list(body[root].get(list_key))
 
-    def service(self, target: str, id_param: str, id_: str) -> dict:
+    def service(self, target: str, id_param: str, id_: str, **extra) -> dict:
         service_root = TARGETS[target][2]
-        body = self._get(self.service_url, target=target, **{id_param: id_})
+        body = self._get(self.service_url, target=target, **{id_param: id_}, **extra)
         if not isinstance(body.get(service_root), dict):  # not found → {"Law": "일치하는 법령이 없습니다..."}
             raise FetchError(f"lawService {target} {id_param}={id_}: {json.dumps(body, ensure_ascii=False)[:200]}")
         return body
@@ -135,6 +140,44 @@ def fetch_law_api(source: Source, api: LawApi, raw_dir: Path, force: bool = Fals
     return Fetched(**{**result.__dict__, "skipped": False})
 
 
+def history_hits(source: Source, hits: list[dict], before: str, n: int) -> list[dict]:
+    """The n eflaw hits (exact title) with 시행일자 < before (ISO), newest first, one per 시행일자."""
+    match_field = TARGETS["eflaw"][3]
+    by_date: dict[str, dict] = {}
+    for h in hits:
+        if h.get(match_field) == source.query and iso(h["시행일자"]) < before:
+            by_date.setdefault(iso(h["시행일자"]), h)
+    return [by_date[d] for d in sorted(by_date, reverse=True)[:n]]
+
+
+def fetch_history(source: Source, api: LawApi, raw_dir: Path, before: str, n: int,
+                  force: bool = False) -> list[Fetched]:
+    """Past versions of a law (target=eflaw): the n versions in force right before `before` (ISO 시행일자)."""
+    if source.target != "law" or n <= 0:
+        return []
+    _, _, _, _, id_field, id_param = TARGETS["eflaw"]
+    out = []
+    for hit in history_hits(source, api.search("eflaw", source.query), before, n):
+        date = iso(hit["시행일자"])
+        path = raw_dir / source.doc_code / f"{date}.json"
+        result = Fetched(source.doc_code, "eflaw", id_param, hit[id_field], date, path, skipped=path.exists())
+        if result.skipped and not force:
+            out.append(result)
+            continue
+        body = api.service("eflaw", id_param, hit[id_field], efYd=hit["시행일자"])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(body, ensure_ascii=False, indent=1), encoding="utf-8")
+        meta = {
+            "doc_code": source.doc_code, "target": "eflaw", "query": source.query,
+            id_param: hit[id_field], "efYd": hit["시행일자"], "date": date,
+            "search_hit": {k: v for k, v in hit.items() if not k.endswith("상세링크")},
+            "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        }
+        path.with_suffix(".meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+        out.append(Fetched(**{**result.__dict__, "skipped": False}))
+    return out
+
+
 def redact(message: str, api: "LawApi | None") -> str:
     """httpx error text echoes the request URL (with OC=...): never print the key."""
     oc = (api.params.get("OC") if api else None) or ""
@@ -160,12 +203,15 @@ def run(manifest: Manifest, *, doc: str | None, sample: bool, method: str | None
             api = api or LawApi(manifest.defaults)
             try:
                 f = fetch_law_api(source, api, raw_dir, force)
+                history = fetch_history(source, api, raw_dir, f.date,
+                                        int(source.acquisition.get("history_versions") or 0), force)
             except (FetchError, httpx.HTTPError) as e:
                 failures += 1
                 out(f"FAIL  {source.doc_code}: {redact(str(e), api)}")
                 continue
-            state = "skip (exists)" if f.skipped else "fetched"
-            out(f"{state:14} {f.doc_code:12} {f.target:5} {f.id_param}={f.id:<8} date={f.date}  {f.path}")
+            for r in (f, *history):
+                state = "skip (exists)" if r.skipped else "fetched"
+                out(f"{state:14} {r.doc_code:12} {r.target:5} {r.id_param}={r.id:<8} date={r.date}  {r.path}")
         elif source.method == "manual_download":
             path, exists = check_manual(source)
             if exists:

@@ -49,8 +49,8 @@ DUMP_DIR := data/dump
 DUMP ?=
 CONFIRM ?=
 
-db-dump:  ## pg_dump custom format, kb schema only → data/dump/precheck_kb_<date>.dump (gitignored)
-	@$(LOAD_ENV) mkdir -p $(DUMP_DIR); out="$(DUMP_DIR)/precheck_kb_$$(date +%Y-%m-%d).dump"; \
+db-dump:  ## pg_dump custom format, kb schema only → data/dump/precheck_kb_<date>T<HHMM>.dump (gitignored; same-day dumps never overwrite)
+	@$(LOAD_ENV) mkdir -p $(DUMP_DIR); out="$(DUMP_DIR)/precheck_kb_$$(date +%Y-%m-%dT%H%M).dump"; \
 	docker compose exec -T db pg_dump -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -Fc -n kb --no-owner --no-privileges > "$$out" \
 	&& ls -lh "$$out"
 

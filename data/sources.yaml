@@ -39,6 +39,7 @@ sources:
       target: law            # 현행. 과거 버전은 target=eflaw(시행일 기준)로 추가 수집
       query: 개인정보 보호법
       scope: all_articles    # 법 전체가 작아서 전부 적재
+      history_versions: 1    # 현행 바로 이전 판 1개를 target=eflaw로 받아 superseded 판으로 적재 (CLI fetch 전용, 2026-11-14)
     sample_articles: ["15", "17", "18", "22", "26", "28-8"]   # 조문번호[-조문가지번호]
     chunking: { unit: article, split_long_by: paragraph, prefix: "개인정보 보호법 > {조 제목}" }
     metadata_tasks:

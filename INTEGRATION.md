@@ -19,7 +19,7 @@ PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점
 
 | 엔드포인트 | 상태 (2026-11-13, 최종 라운드) |
 |---|---|
-| `POST /search` | 실제. Postgres + pgvector, 993개 청크(개인정보보호법·시행령·정보통신망법 제50조대·통합 안내서·스팸 안내서·질의응답집·대법원 2016도13263). 검색 **v3.1** = 벡터 + 인용 확장(RRF) + 법령·시행령 **조당 1청크** + slots가 가리키는 처리 유형의 **핵심 조 보장**(`data/tags/core.yaml`, 할당량 뒤에 덧붙임; 핵심 **항**이 여럿인 조는 그 항을 모두 넣음) |
+| `POST /search` | 실제. Postgres + pgvector, 검색 대상 993개 청크(+ 과거 판 PIPA 2025-10-02 226개는 `superseded`로 `/search`에 나오지 않고 `/kb/chunks`·history에서만 보임)(개인정보보호법·시행령·정보통신망법 제50조대·통합 안내서·스팸 안내서·질의응답집·대법원 2016도13263). 검색 **v3.1** = 벡터 + 인용 확장(RRF) + 법령·시행령 **조당 1청크** + slots가 가리키는 처리 유형의 **핵심 조 보장**(`data/tags/core.yaml`, 할당량 뒤에 덧붙임; 핵심 **항**이 여럿인 조는 그 항을 모두 넣음) |
 | `POST /classify` | 실제 (`CLASSIFIER_MODE=llm`). 기본 계열 v2 = LLM이 활동·후보 유형·결정 슬롯을 내고, 판정표(`kb/real/classify_rules.yaml`)가 슬롯 값으로 유형·분기를 결정 + 결정적 후처리. 프롬프트 `classify-v2.6`, 모델 `gpt-4.1-mini`. `CLASSIFIER_MODE`를 지정하지 않으면 **고정 예시 응답** |
 | `GET /kb/chunks/{chunk_id}` | 실제 |
 | `GET /kb/chunks/{chunk_id}/related` | 실제, **[provisional]** 형식이 바뀔 수 있음 (법령·시행령 청크만 결과가 있음) |
@@ -218,6 +218,7 @@ cited_ok = {a for e in evidences for a in e.cited_articles} <= set(amended_map) 
 - 응답 순서 = 검색 순위(벡터 + 인용 확장의 RRF). `score`는 질의와의 **코사인 유사도**라 순서와 다르다. 인용 확장으로 들어온 조문은 score가 낮아도 앞에 올 수 있다. **순서를 믿고 score로 재정렬하지 말 것.** score는 표시·임계값용으로만.
 - source_type마다 `top_k_per_source`개. 법령·시행령은 **한 조당 1청크**(넘치면 다음 조로 채움; 계약 상한은 2이고 실제 서버 기본값이 1). slots가 있으면 슬롯이 가리키는 처리 유형의 핵심 조가 할당량 **뒤에** 덧붙으므로 law·decree는 `top_k_per_source`를 넘을 수 있다(이미 들어온 조는 다시 넣지 않음 — 단 `core.yaml`에 **항**으로 적힌 핵심 항은 모두 들어오므로 그 조만 청크가 둘일 수 있다: PIPA:18:1·18:2). 한 조 안의 항은 핵심 항 → 그 유형 태그 → 의무 주체 태그 → 순위로 고른다(예: 위탁이면 PIPA:26:1 위탁자 의무, 26:5 수탁자 의무가 아님). 서버 env `KB_SEARCH_CORE_FIRST=false`·`KB_SEARCH_MAX_PER_ARTICLE=2`면 이전 v2.1 동작. 동점은 law > decree > notice > guide > qa > 사례 순, 그다음 chunk_id.
 - `status`는 `as_of` 기준으로 계산한다(기본 오늘). 검색은 `current`·`pending`만 돌려준다. `pending`은 시행 전 판이다.
+- **과거 `as_of` 주의**(2026-11-14 확인, 동결 기간 동작 유지): `as_of`를 과거 날짜로 주면 그 날짜에 시행 중이던 판이 `current`, 그보다 뒤에 시행된 판은 **그 날짜에 아직 공포되지 않았더라도** `pending`으로 함께 돌아온다(status는 시행일만 보고 계산하며 공포일은 보지 않는다). 예: `as_of: 2026-01-15` → `PIPA:26:5@v2025-10-02`(current)와 `PIPA:63:2@v2026-09-11`(pending, 시행 2026-09-11)이 나란히. 호출 측은 `effective_date`가 `as_of`보다 훨씬 뒤인 `pending` 근거를 "그 시점의 예정 법령"으로 보지 말고 걸러내거나 참고용으로만 다룬다(`is_valid`는 current에만). 개인정보 보호법만 2판(2026-09-11 현행, 2025-10-02 superseded)이고 다른 법령은 1판이라 `as_of`가 오늘이면 이 상황은 생기지 않는다.
 - 안내서·QA의 `published_date`는 월만 알아 일이 01이다. 안내서가 전제한 법 시행일은 아직 노출하지 않는다.
 - `slots`는 2번 `Slots.model_dump()`를 그대로. `null` = 모름 = 미정이고, `"unknown"`도 같은 뜻이다.
 

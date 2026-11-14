@@ -2,7 +2,7 @@
 
 docs/agent/contract.md "Contract rules"와 1:1로 대응한다.
 """
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from itertools import groupby
 
 from schemas import (
@@ -75,6 +75,24 @@ def select_search_results(candidates: Iterable[Evidence], filters: SearchFilters
 def article_of(article_key: str) -> str:
     """항 키(PIPA:17:1)를 조 키(PIPA:17)로 자른다. 개정 비교는 조 단위."""
     return ":".join(article_key.split(":")[:2])
+
+
+def append_reserved(picked: list[Evidence], reserved: Iterable[Evidence], exempt: Collection[str] = ()) -> list[Evidence]:
+    """보장 근거(SearchHits.reserved, 검색 v3): 할당량으로 고른 목록 뒤에 덧붙인다. 이미 고른 청크, 또는 같은 조
+    (article_key → 조)가 이미 있으면 건너뛴다. exempt(SearchHits.uncapped, v3.1: core.yaml의 항 키 청크)에 든 청크는
+    조가 이미 있어도 덧붙인다(같은 청크만 건너뜀). reserved가 비면 그대로(계약 기본 동작)."""
+    ids = {e.chunk_id for e in picked}
+    articles = {article_of(e.article_key) for e in picked if e.article_key}
+    out = list(picked)
+    for e in reserved:
+        a = article_of(e.article_key) if e.article_key else None
+        if e.chunk_id in ids or (a and a in articles and e.chunk_id not in exempt):
+            continue
+        out.append(e)
+        ids.add(e.chunk_id)
+        if a:
+            articles.add(a)
+    return out
 
 
 # ---- classify ----

@@ -17,7 +17,14 @@ from schemas import Party, ProcessingType, RiskFactor
 # v1.2: evidence aliases E1..En (citation enum per call), ad sending is always its own issue. Env selector stays v1.1.
 # v1.3: prompt unchanged; shared deterministic tail (ad guarantee, requirement tag filter, party override, risk filter)
 #       now applies to this family too (classifier.LLMClassifier.finish).
-PROMPT_VERSION = "classify-v1.3"
+# v1.4: prompt unchanged; the tail adds a slot-ruled risk factor by code when its condition holds (`added_risks`).
+# v1.5: prompt unchanged; the shared tail adds the reuse (purpose_relation) branch by rule when purpose ∈ {marketing,
+#       analytics} ∧ data_origin ≠ third_party and no collect_use/extra_purpose issue exists (`reuse_guaranteed`).
+# v1.6: prompt unchanged; the shared tail adds a typed cross_border issue by rule when counterparty=foreign_vendor or
+#       storage=foreign and the model gave none (`cross_border_guaranteed`).
+# v1.7: prompt unchanged; the shared reuse guarantee skips counterparty_use=own_use (the recipient's marketing is not
+#       our reuse). v1.x has no new_collection flag, so the original-collection drop of v2.6 does not apply to it.
+PROMPT_VERSION = "classify-v1.7"
 SCHEMA_NAME = "classify_v1"
 MAX_EVIDENCE_CHARS = 2000  # per evidence; KB chunks are ≤ ~1,900 chars
 

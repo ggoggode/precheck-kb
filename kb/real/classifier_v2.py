@@ -9,15 +9,20 @@ Post-processing, in order (all deterministic):
         decided_by=rule; else branch_slot undetermined → type=null + branch {branch_slot: branch_value} (rule);
         else dropped
      c. one candidate left → issue, decided_by=llm (single_candidate_on_unknown_slot when the activity named an
-        undetermined deciding_slot and the type belongs to some rule)
+        undetermined deciding_slot and the type belongs to some rule). v2.6: a lone collect_use with
+        data_origin=our_member and new_collection=false is the original collection of held data → dropped
+        (dropped_original_collection; docs/human/07-classify-policy.md)
      d. ≥2 left → rule with the same candidate set: by deciding_slot, else the only rule whose slot is determined,
         else the only rule. Determined slot value in map (and not always_branch) → that type; otherwise type=null +
         branches over the map. decided_by=rule. No rule → insufficient(no_evidence, topic=activity), table_unmatched
-  3. merge: same-type issues; type=null branch issues that the same rule or guard produced (citations union, first
-     reason kept; merged_branch_issues). Strength is recomputed from the union in step 7
-  4. LLM insufficient topics that mention a branch slot key or the rule's topic_keywords are removed
-  5. shared tail (LLMClassifier.finish, both families): ad guarantee, requirement tag filter, party override, risk
-     filter, evidence_strength, requirement code check; then status
+  3. merge: same-type issues; type=null branch issues over the SAME CANDIDATE PAIR, whichever rule produced them
+     (v2.4: transfer + vendor_training branches of one [provide, entrust] activity pair become one issue whose
+     branches keep every slot's conditions; v2.1–v2.3 merged only the same rule id), or the same guard + type:
+     citations union, branches union, first reason kept; merged_branch_issues. Strength is recomputed in step 5
+  4. LLM insufficient topics that mention a branch slot key or the rule's topic_keywords are removed (also for the
+     reuse rule when the tail's reuse guarantee added its branch)
+  5. shared tail (LLMClassifier.finish, both families): ad guarantee, reuse guarantee, requirement tag filter, party
+     override, risk filter, evidence_strength, requirement code check; then status
 Then kb.service applies the contract rules (citation filter, strength recompute).
 """
 from dataclasses import dataclass
@@ -48,6 +53,7 @@ class Activity:
     deciding_slot: str | None
     cited: list[str]
     reason: str
+    new_collection: bool = False
 
 
 class LLMClassifierV2(LLMClassifier):
@@ -67,7 +73,8 @@ class LLMClassifierV2(LLMClassifier):
         slot = d.get("deciding_slot")
         if slot is not None and slot not in slot_glossary.all_branch_slots():
             raise ValueError(f"unknown deciding_slot {slot}")
-        return Activity(str(d["activity"]).strip(), cands, slot, self.cites(d), str(d["reason"]).strip())
+        return Activity(str(d["activity"]).strip(), cands, slot, self.cites(d), str(d["reason"]).strip(),
+                        bool(d.get("new_collection", False)))
 
     def _issue_of(self, a: Activity, type_, decided_by: DecidedBy, branches=()) -> Issue:
         return Issue(type=type_, reason=a.reason or a.activity, decided_by=decided_by, cited_chunk_ids=list(a.cited),
@@ -77,7 +84,7 @@ class LLMClassifierV2(LLMClassifier):
         st = self.last_stats
         st.setdefault("dropped", {})
         for k in ("decided_by_rule", "table_unmatched", "guard_dropped", "single_candidate_on_unknown_slot",
-                  "dropped_topics", "merged_branch_issues"):
+                  "dropped_topics", "merged_branch_issues", "dropped_original_collection"):
             st[k] = 0
         self._aliases = alias_map(views)
         slots = dict(req.slots)
@@ -120,6 +127,9 @@ class LLMClassifierV2(LLMClassifier):
                     st["guard_dropped"] += len(hit)
             if len(cands) == 1:
                 t = cands[0]
+                if t == ProcessingType.collect_use and slots.get("data_origin") == "our_member" and not a.new_collection:
+                    st["dropped_original_collection"] += 1  # v2.6 policy: the original collection of held data is no issue
+                    continue
                 if len(a.candidates) == 1 and a.deciding_slot and t in rule_types \
                         and not slot_glossary.is_determined(slots, a.deciding_slot):
                     st["single_candidate_on_unknown_slot"] += 1
@@ -136,7 +146,7 @@ class LLMClassifierV2(LLMClassifier):
                 else:
                     issues.append((self._issue_of(a, None, DecidedBy.rule, [
                         Branch.model_validate({"if": {rule.slot: v}, "type": t}) for v, t in rule.map.items()]),
-                        f"rule:{rule.id}"))
+                        "pair:" + ",".join(sorted(t.value for t in rule.candidates))))
                     branch_keywords |= {rule.slot, *rule.topic_keywords}
 
         merged: list[Issue] = []
@@ -152,6 +162,9 @@ class LLMClassifierV2(LLMClassifier):
                 same = None
             if same:
                 same.cited_chunk_ids = _dedup(same.cited_chunk_ids + issue.cited_chunk_ids)
+                have = {(k, v, b.type) for b in same.branches for k, v in b.if_.items()}
+                same.branches += [b for b in issue.branches
+                                  if not {(k, v, b.type) for k, v in b.if_.items()} <= have]
                 if issue.decided_by == DecidedBy.rule:
                     same.decided_by = DecidedBy.rule
             else:
@@ -165,6 +178,12 @@ class LLMClassifierV2(LLMClassifier):
         result = ClassifyResult(status=ClassifyStatus.ok, issues=merged, risk_factors=risks,
                                 legal_requirements=reqs, insufficient=insufficient)
         self.finish(result, req, views)
+        if st.get("reuse_guaranteed") and self.table.reuse_guarantee:  # the guaranteed branch answers those topics too
+            rule = self.table.reuse_guarantee.rule
+            kw = {rule.slot, *rule.topic_keywords}
+            still = [t for t in kept_topics if not any(k in t for k in kw)]
+            st["dropped_topics"] += len(kept_topics) - len(still)
+            kept_topics = still
         result.insufficient += [Insufficient(topic=t, reason=InsufficientReason.no_evidence) for t in kept_topics]
         if not result.issues:
             result.status = ClassifyStatus.insufficient_evidence

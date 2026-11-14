@@ -1,6 +1,7 @@
 """Regenerate the shared integration fixtures in tests/fixtures/shared/ from the REAL KB and the LLM classifier.
 
-One file per scenario and endpoint: `{scenario}.search.json` (POST /search, top_k_per_source=3) and
+One file per scenario and endpoint: `{scenario}.search.json` (POST /search with the scenario's slots, top_k_per_source=3;
+search v3 = cap1 + core-first, so law/decree may carry guaranteed core articles after the quota) and
 `{scenario}.classify.json` (POST /classify with the scenario's reviewed gold evidence ids, CLASSIFY_VERSION=v2).
 Each file = {"scenario", "gold_id", "endpoint", "request", "response", "generated": {...}}. The responses are what the
 HTTP API returned (request_id fixed to "fixture-<scenario>"), so other parts can use them as mocks and
@@ -25,6 +26,7 @@ sys.path.insert(0, str(ROOT))
 GOLD = ROOT / "data" / "eval" / "classify_gold.jsonl"
 OUT = ROOT / "tests" / "fixtures" / "shared"
 TOP_K = 3
+SEARCH_VERSION = "v3.1"  # docs/human/versions.md: the search default these fixtures were made with
 
 # fixture name → gold id (data/eval/classify_gold.jsonl; evidence ids there are reviewed and fixed)
 SCENARIOS = {
@@ -70,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
 
     gold = load_gold()
     OUT.mkdir(parents=True, exist_ok=True)
-    generated = {"date": date.today().isoformat(), "kb_mode": "real", "search_version": "v2.1",
+    generated = {"date": date.today().isoformat(), "kb_mode": "real", "search_version": SEARCH_VERSION,
                  "classify_version": PROMPT_VERSION, "classify_model": os.environ["CLASSIFY_MODEL"],
                  "embed_model": os.environ.get("EMBED_MODEL", "text-embedding-3-small")}
     with TestClient(app) as client:

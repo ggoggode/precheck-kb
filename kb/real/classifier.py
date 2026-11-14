@@ -17,6 +17,13 @@ Post-processing here, in order:
      a. ad guarantee: slots.issue_type has 마케팅, or purpose=marketing, or the query has an ad phrase → an ad_message
         issue must exist; none from the model → added, decided_by=rule, citing the input evidences tagged ad_message
         (no such evidence → insufficient(no_evidence, topic=광고·홍보 메시지 전송))
+     a3. cross-border guarantee (v2.5 / v1.6): counterparty=foreign_vendor or storage=foreign → a typed cross_border
+         issue (added by rule citing cross_border-tagged input evidences; none → insufficient topic)
+     a2. reuse guarantee (v2.4 / v1.5): purpose ∈ {marketing, analytics} and data_origin ≠ third_party → a
+        purpose_relation branch or a typed extra_purpose issue must exist (a typed collect_use is the original
+        collection, not the reuse); none → the reuse rule's purpose_relation branch issue is added, decided_by=rule,
+        citing the input evidences tagged collect_use / extra_purpose (none → insufficient(no_evidence,
+        topic=보유 개인정보의 재이용))
      b. legal requirements dropped when their cited chunks carry processing_types tags and none is an issue or branch type
      c. party override: the cited chunks' obligated_parties tags are one single value → party = that value
      d. risk factors kept only if the table's risk_requires_any condition holds
@@ -57,7 +64,15 @@ _META = ("text", "source_type", "source_title", "article_key", "section_path", "
 _EVIDENCE_FIELDS = set(Evidence.model_fields)
 AD_TOPIC = "광고·홍보 메시지 전송"
 AD_REASON = "질의·슬롯에 광고·홍보 메시지 전송이 있어 규칙이 추가한 쟁점이다. 영리목적 광고성 정보 전송에 해당한다."
-TAIL_COUNTERS = ("dropped_requirements", "dropped_risks", "party_overrides", "ad_guaranteed", "ad_guarantee_insufficient")
+REUSE_TOPIC = "보유 개인정보의 재이용(수집 목적과의 관련성)"
+REUSE_REASON = ("슬롯에 마케팅·분석 목적이 있어 규칙이 추가한 쟁점이다. 이미 보유한 개인정보를 다른 용도로 다시 이용하는 활동으로, "
+                "당초 수집 목적과의 관련성에 따라 수집·이용 범위 안인지 목적 외 이용인지 갈린다.")
+CROSS_BORDER_TOPIC = "개인정보의 국외 이전"
+CROSS_BORDER_REASON = ("슬롯에 해외 업체 또는 해외 보관이 있어 규칙이 추가한 쟁점이다. 개인정보를 국외의 상대에게 넘기거나 "
+                       "국외에서 처리·보관하는 활동으로, 국외 이전 요건(동의·고지 등)이 적용된다.")
+TAIL_COUNTERS = ("dropped_requirements", "dropped_risks", "added_risks", "party_overrides", "ad_guaranteed",
+                 "ad_guarantee_insufficient", "reuse_guaranteed", "reuse_guarantee_insufficient",
+                 "cross_border_guaranteed", "cross_border_guarantee_insufficient")
 
 
 def _dedup(xs):
@@ -235,6 +250,34 @@ class LLMClassifier:
                 result.insufficient.append(Insufficient(topic=AD_TOPIC, reason=InsufficientReason.no_evidence))
                 st["ad_guarantee_insufficient"] = 1
 
+        # a2. reuse guarantee: a reuse issue (collect_use / extra_purpose, typed or as a branch) must exist
+        rg = self.table.reuse_guarantee
+        if rg and rg.triggered(slots) and not rg.satisfied(result.issues):
+            reuse_types = {t.value for t in rg.rule.candidates}
+            cites = [v.chunk_id for v in views if set(v.processing_types) & reuse_types]
+            if cites:
+                result.issues.append(Issue(
+                    type=None, reason=REUSE_REASON, decided_by=DecidedBy.rule, cited_chunk_ids=cites,
+                    evidence_strength=EvidenceStrength.weak,
+                    branches=[Branch.model_validate({"if": {rg.rule.slot: v}, "type": t})
+                              for v, t in rg.rule.map.items()]))
+                st["reuse_guaranteed"] = 1
+            else:
+                result.insufficient.append(Insufficient(topic=REUSE_TOPIC, reason=InsufficientReason.no_evidence))
+                st["reuse_guarantee_insufficient"] = 1
+
+        # a3. cross-border guarantee (v2.5 / v1.6): foreign vendor or foreign storage → a typed cross_border issue
+        cg = self.table.cross_border_guarantee
+        if cg and cg.triggered(slots) and not cg.satisfied(result.issues):
+            cites = [v.chunk_id for v in views if cg.type.value in v.processing_types]
+            if cites:
+                result.issues.append(Issue(type=cg.type, reason=CROSS_BORDER_REASON, decided_by=DecidedBy.rule,
+                                           cited_chunk_ids=cites, evidence_strength=EvidenceStrength.weak))
+                st["cross_border_guaranteed"] = 1
+            else:
+                result.insufficient.append(Insufficient(topic=CROSS_BORDER_TOPIC, reason=InsufficientReason.no_evidence))
+                st["cross_border_guarantee_insufficient"] = 1
+
         # b. requirements whose tagged citations match no final type (issue types + branch types)
         final_types = {i.type.value for i in result.issues if i.type} | \
                       {b.type.value for i in result.issues for b in i.branches}
@@ -255,11 +298,14 @@ class LLMClassifier:
                 lr.party = Party(p)
                 st["party_overrides"] += 1
 
-        # d. risk factors need their slot condition
+        # d. risk factors with a slot rule: kept iff the condition holds (dropped otherwise, added by code when the
+        #    condition holds and the model left it out — v2.3 / v1.4)
         risks = [r for r in result.risk_factors
                  if r not in self.table.risk_requires_any or _matches(slots, self.table.risk_requires_any[r])]
         st["dropped_risks"] = len(result.risk_factors) - len(risks)
-        result.risk_factors = risks
+        added = [r for r, conds in self.table.risk_requires_any.items() if r not in risks and _matches(slots, conds)]
+        st["added_risks"] = len(added)
+        result.risk_factors = risks + added
 
         # e, f. strength and requirement code
         types = {v.chunk_id: SourceType(v.source_type) for v in views

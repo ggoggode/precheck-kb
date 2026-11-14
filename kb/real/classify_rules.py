@@ -54,12 +54,51 @@ class AdGuarantee:
 
 
 @dataclass(frozen=True)
+class ReuseGuarantee:
+    """Shared tail (v2.4 / v1.5): when triggered, the reuse question must be on the table — a branch on the rule's slot
+    (purpose_relation always branches) or a typed issue of one of `satisfied_by_types` (extra_purpose: the model
+    already called it out-of-purpose). Nothing of the kind → the rule's branch issue is added by rule. A typed
+    collect_use alone does NOT satisfy it: that is the original collection, not the reuse (e2e 2026-11-13)."""
+
+    purpose_any: frozenset[str]
+    data_origin_not: frozenset[str]
+    rule: Rule
+    satisfied_by_types: frozenset[ProcessingType]
+    counterparty_use_not: frozenset[str] = frozenset()  # v2.6 / v1.7: own_use provision is the recipient's marketing
+
+    def triggered(self, slots: dict) -> bool:
+        return slots.get("purpose") in self.purpose_any and slots.get("data_origin") not in self.data_origin_not \
+            and slots.get("counterparty_use") not in self.counterparty_use_not
+
+    def satisfied(self, issues) -> bool:
+        return any(self.rule.slot in b.if_ for i in issues for b in i.branches) or \
+            any(i.type in self.satisfied_by_types for i in issues)
+
+
+@dataclass(frozen=True)
+class TypeGuarantee:
+    """Shared tail (v2.5 / v1.6, `cross_border_guarantee`): when any listed slot holds one of its values, a typed
+    issue of `type` must exist; the model omitted it → added by rule citing the input evidences tagged `type`."""
+
+    type: ProcessingType
+    slot_any: dict[str, frozenset[str]]
+
+    def triggered(self, slots: dict) -> bool:
+        return any(slots.get(slot) in vals for slot, vals in self.slot_any.items())
+
+    def satisfied(self, issues) -> bool:
+        return any(i.type == self.type for i in issues)
+
+
+@dataclass(frozen=True)
 class RuleTable:
     rules: tuple[Rule, ...]
     guards: tuple[Guard, ...]
     text_only: tuple[TextOnly, ...]
     risk_requires_any: dict[RiskFactor, dict[str, frozenset[str]]]
     ad_guarantee: AdGuarantee | None = None
+    reuse_guarantee: ReuseGuarantee | None = None
+    cross_border_guarantee: TypeGuarantee | None = None
 
     def rules_for(self, candidates: frozenset[ProcessingType]) -> list[Rule]:
         return [r for r in self.rules if r.candidates == candidates]
@@ -129,4 +168,25 @@ def load(path: Path = RULES_PATH) -> RuleTable:
         _check_slot(where, "purpose", a.get("purpose_any") or [])
         ad = AdGuarantee(frozenset(a.get("issue_type_any") or []), frozenset(a.get("purpose_any") or []),
                          tuple(a.get("query_contains_any") or []))
-    return RuleTable(tuple(rules), tuple(guards), tuple(text_only), risks, ad)
+    reuse = None
+    if (g := data.get("reuse_guarantee")) is not None:
+        where = f"{path.name}:reuse_guarantee"
+        _check_slot(where, "purpose", g.get("purpose_any") or [])
+        _check_slot(where, "data_origin", g.get("data_origin_not") or [])
+        rule = next((r for r in rules if r.id == g.get("rule")), None)
+        if rule is None:
+            raise ValueError(f"{where}: rule {g.get('rule')!r} is not in rules")
+        sat = _types(where, g.get("satisfied_by_types") or [])
+        if not sat <= rule.candidates:
+            raise ValueError(f"{where}: satisfied_by_types must be candidates of rule {rule.id}")
+        _check_slot(where, "counterparty_use", g.get("counterparty_use_not") or [])
+        reuse = ReuseGuarantee(frozenset(g.get("purpose_any") or []), frozenset(g.get("data_origin_not") or []), rule, sat,
+                               frozenset(g.get("counterparty_use_not") or []))
+    cross = None
+    if (c := data.get("cross_border_guarantee")) is not None:
+        where = f"{path.name}:cross_border_guarantee"
+        conds = _conds(where, c.get("slot_any"))
+        if not conds:
+            raise ValueError(f"{where}: slot_any must name at least one slot")
+        cross = TypeGuarantee(ProcessingType(c.get("type", "cross_border")), conds)
+    return RuleTable(tuple(rules), tuple(guards), tuple(text_only), risks, ad, reuse, cross)

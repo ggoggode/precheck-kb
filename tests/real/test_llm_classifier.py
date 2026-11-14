@@ -46,7 +46,7 @@ BRANCHES = [{"slot": "counterparty_use", "value": "delegated_only", "type": "ent
 
 def req(slots=None, ids=(LAW15, LAW17, LAW26, GUIDE, PREC), **extra):
     return ClassifyRequest(query="경품 응모자 정보를 제휴사에 넘겨도 되나", slots=slots or {},
-                           evidences_with_labels=[{"chunk_id": i, **extra} for i in ids])
+                           evidences_with_labels=[i if isinstance(i, dict) else {"chunk_id": i, **extra} for i in ids])
 
 
 def run(o, r):
@@ -201,7 +201,7 @@ def test_tail_requirement_tag_filter_and_party_override():
 
 @pytest.mark.parametrize("slots,query", [
     ({"issue_type": ["마케팅"]}, "응모자 정보를 제휴사에 넘긴다"),
-    ({"purpose": "marketing"}, "응모자 정보를 제휴사에 넘긴다"),
+    ({"purpose": "marketing", "data_origin": "third_party"}, "응모자 정보를 제휴사에 넘긴다"),  # third_party: ad only
     ({}, "응모자에게 홍보 문자를 보낸다"),
 ])
 def test_tail_ad_guarantee_adds_rule_issue_with_ad_tagged_evidence(slots, query):
@@ -219,10 +219,14 @@ def test_tail_ad_guarantee_not_triggered_or_already_present_or_no_evidence():
     clf, r = run(out([issue("collect_use", [LAW15])]), req({"purpose": "event"}))
     assert [i.type for i in r.issues] == ["collect_use"] and clf.last_stats["ad_guaranteed"] == 0
     o = out([issue("ad_message", [LAW15], reason="모델이 낸 광고 쟁점")])
-    clf, r = run(o, req({"purpose": "marketing"}))
+    clf, r = run(o, req({"purpose": "marketing", "data_origin": "third_party"}))  # third_party: no reuse guarantee
     assert [(i.type, i.decided_by) for i in r.issues] == [("ad_message", "llm")] and clf.last_stats["ad_guaranteed"] == 0
+    clf, r = run(o, req({"purpose": "marketing"}))  # v1.5: our/unknown-origin data → the reuse branch is added by rule
+    assert [(i.type, i.decided_by) for i in r.issues] == [("ad_message", "llm"), (None, "rule")]
+    assert clf.last_stats["ad_guaranteed"] == 0 and clf.last_stats["reuse_guaranteed"] == 1
     clf, r = run(out([issue("collect_use", [LAW15])]), req({"purpose": "marketing"}))  # no ad_message-tagged input
-    assert [i.type for i in r.issues] == ["collect_use"] and clf.last_stats["ad_guarantee_insufficient"] == 1
+    assert [i.type for i in r.issues] == ["collect_use", None] and clf.last_stats["ad_guarantee_insufficient"] == 1
+    assert clf.last_stats["reuse_guaranteed"] == 1  # the typed collect_use is the original collection → branch added
     assert ("광고·홍보 메시지 전송", "no_evidence") in [(x.topic, x.reason) for x in r.insufficient]
 
 
@@ -314,7 +318,7 @@ def test_classifier_mode_unknown_fails(fresh_deps):
 
 def test_prompt_v11_has_glossary_and_party_tags():
     from kb.real import slot_glossary
-    assert "classify-v1.3" == __import__("kb.real.classify_prompt", fromlist=["x"]).PROMPT_VERSION
+    assert "classify-v1.7" == __import__("kb.real.classify_prompt", fromlist=["x"]).PROMPT_VERSION
     assert slot_glossary.render() in SYSTEM and "{SLOT_GLOSSARY}" not in SYSTEM
     assert "ad_message 쟁점 하나로 따로" in SYSTEM and "근거 id(E1, E2, …)로만 인용" in SYSTEM  # ads own issue; aliases
     for key in ("counterparty_use", "counterparty", "storage", "purpose", "data_items", "data_origin"):
@@ -327,3 +331,39 @@ def test_prompt_v11_has_glossary_and_party_tags():
     chat = FakeChat(out())  # request field wins
     LLMClassifier(chat, FixtureRepository()).classify(req(ids=(LAW26,), obligated_parties=["all"]))
     assert "의무 주체 태그: all" in chat.calls[0][1]["content"]
+
+
+def test_tail_reuse_guarantee_for_v1():
+    o = out([issue("ad_message", [LAW17])])
+    clf, r = run(o, req({"purpose": "analytics", "data_origin": "our_member"}, ids=(LAW15, LAW17)))
+    assert [(i.type, i.decided_by) for i in r.issues] == [("ad_message", "llm"), (None, "rule")]
+    assert r.issues[1].cited_chunk_ids == [LAW15] and clf.last_stats["reuse_guaranteed"] == 1
+    assert {b.type for b in r.issues[1].branches} == {"collect_use", "extra_purpose"}
+    assert all(list(b.if_) == ["purpose_relation"] for b in r.issues[1].branches)
+    clf, r = run(o, req({"purpose": "analytics", "data_origin": "third_party"}, ids=(LAW15, LAW17)))
+    assert [i.type for i in r.issues] == ["ad_message"] and clf.last_stats["reuse_guaranteed"] == 0
+    clf, r = run(o, req({"purpose": "marketing", "data_origin": "our_member", "counterparty_use": "own_use"}, ids=(LAW15, LAW17)))
+    assert [i.type for i in r.issues] == ["ad_message"] and clf.last_stats["reuse_guaranteed"] == 0  # v1.7: own_use skip
+
+
+def test_tail_cross_border_guarantee_for_v1():
+    law28 = {"chunk_id": "PIPA:28-8:1@v2023-09-15", "text": "국외 이전", "source_type": "law", "article_key": "PIPA:28-8:1",
+             "processing_types": ["cross_border"], "obligated_parties": ["provider"], "status": "current"}
+    o = out([issue("entrust", [LAW26])])
+    clf, r = run(o, req({"counterparty": "foreign_vendor"}, ids=(LAW26, law28)))
+    assert [(i.type, i.decided_by) for i in r.issues] == [("entrust", "llm"), ("cross_border", "rule")]
+    assert r.issues[1].cited_chunk_ids == [law28["chunk_id"]] and clf.last_stats["cross_border_guaranteed"] == 1
+    clf, r = run(o, req({"storage": "foreign"}, ids=(LAW26,)))
+    assert [i.type for i in r.issues] == ["entrust"] and clf.last_stats["cross_border_guarantee_insufficient"] == 1
+    clf, r = run(o, req({"counterparty": "domestic_vendor"}, ids=(LAW26, law28)))
+    assert [i.type for i in r.issues] == ["entrust"] and clf.last_stats["cross_border_guaranteed"] == 0
+
+
+def test_tail_adds_slot_ruled_risk_by_code_for_v1():
+    o = out([issue(None, [LAW17, LAW26], branches=BRANCHES)], risks=["minor"])
+    clf, r = run(o, req({"counterparty_use": "own_use"}))
+    assert r.risk_factors == ["minor", "recipient_own_purpose"] and clf.last_stats["added_risks"] == 1
+    clf, r = run(o, req({"storage": "ai_training"}))
+    assert "recipient_own_purpose" in r.risk_factors and clf.last_stats["added_risks"] == 1
+    clf, r = run(o, req({"counterparty_use": "delegated_only"}))
+    assert r.risk_factors == ["minor"] and clf.last_stats["added_risks"] == 0

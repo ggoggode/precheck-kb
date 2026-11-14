@@ -1,6 +1,6 @@
 """교체 지점(seam). 실제 구현은 이 Protocol을 구현하고 kb/deps.py에서 연결한다."""
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import BinaryIO, Protocol
 
@@ -27,6 +27,13 @@ class SearchHits:
     candidates: list[Evidence]  # 계약 규칙(domain.select_search_results)을 적용하기 전 후보
     # 정렬 순위(chunk_id → 클수록 앞). None이면 score로 정렬. Evidence.score(코사인)와 따로 둔다
     rank: dict[str, float] | None = None
+    # 실험 플래그(기본 비활성): reserved = 할당량 뒤에 덧붙일 보장 근거(E, domain.append_reserved),
+    # max_per_article = 조당 청크 수 상한(None = 계약 기본값 domain.MAX_PER_ARTICLE)
+    reserved: list[Evidence] = field(default_factory=list)
+    max_per_article: int | None = None
+    # v3.1: reserved chunks that bypass the one-per-조 rule when appended (core.yaml paragraph keys: every listed
+    # paragraph enters, domain.append_reserved exempt)
+    uncapped: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,6 @@
 """scripts/build_qa_gold.py ref resolution and scripts/eval_search.py metrics (pure functions only)."""
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -38,9 +39,13 @@ def test_settings_for_labels():
     s = ev.settings_for("A+B+C")
     assert s.citation_expansion and s.term_expansion and s.hybrid and s.label == "A+B+C"
     assert ev.settings_for("B").label == "B"  # A is the default but a label names exactly the flags on
-    assert ev.settings_for("v2-default") == ev.SearchSettings() and ev.canonical("v2-default") == "v2-default"
+    assert ev.settings_for("v2-default") == ev.SearchSettings.v21() and ev.canonical("v2-default") == "v2-default"
     assert ev.select_for("v2-default") == ev.LEGACY_SELECT == ev.select_for("A")
-    assert ev.select_for("v2.1") == {}  # current contract defaults
+    assert ev.select_for("v2.1") == {}  # the contract constant (2)
+    # flag labels stay v2.1-based (no cap, no injection) so their rows stay comparable; v3 = the current defaults
+    assert not s.core_first and s.max_per_article is None
+    assert ev.settings_for("v3") == ev.SearchSettings() and ev.select_for("v3") == {"max_per_article": 1}
+    assert ev.settings_for("v2.1-cap1") == ev.SearchSettings.v21() and ev.select_for("v2.1-cap1") == {"max_per_article": 1}
 
 
 def test_labels_are_canonical_and_validated():
@@ -140,6 +145,43 @@ def test_eval_classify_cli_defaults_offline():
     assert p.parse_args([]).online is False and p.parse_args(["--online"]).online is True
 
 
+# ---- eval_e2e ----
+e2e = _load("eval_e2e")
+
+
+def test_eval_e2e_cli_defaults_offline_and_flag_d():
+    p = e2e.build_parser()
+    a = p.parse_args([])
+    assert a.online is False and a.slot_enrichment is False and a.k == 3 and a.runs == 1
+    assert p.parse_args(["--online", "--slot-enrichment"]).slot_enrichment is True
+    assert ev.settings_for("A+D").slot_enrichment and ev.canonical("D+A") == "A+D"
+
+
+def test_eval_e2e_labels_and_coverage():
+    from schemas import Evidence
+
+    def law(cid, key, status="current"):
+        return Evidence(chunk_id=cid, text="t", source_type="law", source_title="l", law_area="pipa", status=status,
+                        article_key=key, effective_date="2026-09-11")
+    guide = Evidence(chunk_id="G:1", text="t", source_type="guide", source_title="g", law_area="pipa", status="current",
+                     published_date="2025-07-01")
+    evs = [law("PIPA:26:1@v1", "PIPA:26:1"), guide, law("PIPA:17@v2", "PIPA:17", status="pending")]
+    labels = e2e.simulate_labels(evs)
+    assert labels == [{"chunk_id": "PIPA:26:1@v1", "is_valid": True, "binding": True},
+                      {"chunk_id": "G:1", "is_valid": True, "binding": False},
+                      {"chunk_id": "PIPA:17@v2", "is_valid": False, "binding": True}]
+    cov = e2e.coverage(evs, ["PIPA:17", "PIPA:26", "NETWORK_ACT:50"])
+    assert cov["coverage"] == round(2 / 3, 3) and cov["missing"] == ["NETWORK_ACT:50"]
+    assert cov["gold_ranks"] == {"PIPA:17": 2, "PIPA:26": 1, "NETWORK_ACT:50": None}
+    assert cov["chunk_coverage"] is None and cov["chunk_found"] == []
+    # paragraph level: the exact article_key must be present (26:1 yes, 26:5 no); article level unchanged
+    cov = e2e.coverage(evs, ["PIPA:26"], chunk_keys=["PIPA:26:1", "PIPA:26:5", "PIPA:17"])
+    assert cov["coverage"] == 1.0 and cov["chunk_coverage"] == round(2 / 3, 3) and cov["chunk_missing"] == ["PIPA:26:5"]
+    summ = e2e.coverage_summary({"a": {**cov, "n": 5, "extra": 1}, "b": {**cov, "coverage": 0.5, "chunk_coverage": None, "n": 3, "extra": 0}})
+    assert summ == {"coverage_mean": 0.75, "items_full_coverage": 1, "chunk_coverage_mean": 0.667,
+                    "evidences_per_request": 4.0, "extra_per_request": 0.5}
+
+
 def test_cached_chat_offline_miss_exits_without_call(tmp_path, monkeypatch):
     chat = ec.CachedChat(tmp_path / "c.json", "m", offline=True, api_key="sk-x")
     monkeypatch.setattr(chat._api, "complete", lambda *a: pytest.fail("API called offline"))
@@ -165,7 +207,7 @@ def test_cached_chat_online_caches_by_request_body(tmp_path, monkeypatch):
 
 
 def test_classify_score():
-    from schemas import ClassifyResult
+    from schemas import Branch, ClassifyResult, Issue
     res = ClassifyResult.model_validate({"status": "ok", "risk_factors": ["recipient_own_purpose"], "issues": [
         {"type": "collect_use", "reason": "r", "decided_by": "llm", "cited_chunk_ids": ["A"], "evidence_strength": "weak"},
         {"type": None, "reason": "r", "decided_by": "llm", "cited_chunk_ids": ["A"], "evidence_strength": "weak",
@@ -188,6 +230,27 @@ def test_classify_score():
     expect["branch"] = None
     m2 = ec.score(expect, res, raw, {"A"})
     assert m2["branch_ok"] is False and m2["branch_exp"] is False
+    # allowed_slots: conditions on another slot inside the same branch issue are ignored (classify-v2.4 merge)
+    res.issues[1].branches.append(Branch.model_validate({"if": {"other": "v"}, "type": "provide"}))
+    expect["branch"] = {"slot": "s", "values": {"x": "entrust", "maybe": "provide"}}
+    assert ec.score(expect, res, raw, {"A"})["branch_ok"] is False
+    expect["branch"]["allowed_slots"] = ["other"]
+    m3 = ec.score(expect, res, raw, {"A"})
+    assert m3["branch_ok"] is True and m3["branch_exact"] is True
+    # holdout extension: any_slot + types (the issue may hang on one or several of the slots), secondary_slots
+    # (an extra unresolved issue on those slots is allowed, not required)
+    expect["branch"] = {"any_slot": ["s", "other"], "types": ["entrust", "provide"]}
+    m4 = ec.score(expect, res, raw, {"A"})
+    assert m4["branch_ok"] is True and m4["branch_exact"] is True
+    assert ec.score({**expect, "branch": {"any_slot": ["other"], "types": ["entrust", "provide"]}}, res, raw, {"A"})["branch_ok"] is False
+    assert ec.score({**expect, "branch": {"any_slot": ["s", "other"], "types": ["entrust"]}}, res, raw, {"A"})["branch_ok"] is False
+    res.issues.append(Issue(type=None, reason="r", decided_by="rule", cited_chunk_ids=["A"], evidence_strength="weak",
+                            branches=[Branch.model_validate({"if": {"purpose_relation": "covered"}, "type": "collect_use"})]))
+    assert ec.score(expect, res, raw, {"A"})["branch_ok"] is False  # two unresolved issues
+    expect["branch"]["secondary_slots"] = ["purpose_relation"]
+    assert ec.score(expect, res, raw, {"A"})["branch_ok"] is True
+    res.issues.pop()
+    assert ec.score(expect, res, raw, {"A"})["branch_ok"] is True  # secondary is allowed, not required
     assert ec.cost_usd("gpt-4.1-mini", {"prompt_tokens": 1_000_000, "completion_tokens": 0}) == 0.4
     assert ec.cost_usd("unknown-model", {}) is None
 
@@ -207,6 +270,23 @@ def test_cached_chat_no_cache_always_calls_and_never_writes(tmp_path, monkeypatc
         ec.main(["--no-cache"])  # needs --online
 
 
+def test_item_record_moves_raw_output_and_write_results_marks_partial(tmp_path):
+    from schemas import ClassifyResult
+
+    class Rec:
+        raw = ClassifyResult(status="insufficient_evidence")
+    res = ClassifyResult(status="insufficient_evidence")
+    m = {k: True for k in ec.PASS_KEYS} | {"req_recall": 1.0, "oob_cite": 0.0}
+    it = ec.item_record({"id": "a"}, 0, res, Rec(), {"usage": {"prompt_tokens": 1}, "content": "{\"x\": 1}"}, m, 12, "gpt-4.1-mini")
+    assert it["raw_output"] == '{"x": 1}' and "content" not in it["stats"] and it["pass"] is True
+    out = tmp_path / "r.json"
+    ec.write_results(out, {"label": "t"}, [it], None)
+    data = json.loads(out.read_text())
+    assert data["partial"] is True and data["summary"] is None and data["items"][0]["raw_output"] == '{"x": 1}'
+    ec.write_results(out, {"label": "t"}, [it], {"pass": 1})
+    assert json.loads(out.read_text())["partial"] is False
+
+
 def test_summarize_stability_across_runs():
     def item(i, run, ok, sig):
         m = {k: True for k in ("status", "type_acc_core", "type_acc_full", "forbidden", "branch_exp", "branch_prod",
@@ -220,3 +300,21 @@ def test_summarize_stability_across_runs():
     assert s["runs"] == 2 and s["items_pass_all_runs"] == 1 and s["branch_consistency"] == 0.5
     assert s["per_item"]["a"] == {"pass_rate": 0.5, "branch_consistent": False}
     assert s["table_unmatched"] == 4 and s["decided_by_rule"] == 4
+
+
+def test_eval_e2e_rel_accepts_relative_and_outside_paths():
+    from pathlib import Path
+    assert e2e.rel(Path("data/eval/results/x.json")) == "data/eval/results/x.json"
+    assert e2e.rel(e2e.ROOT / "data/eval/results/x.json") == "data/eval/results/x.json"
+    assert e2e.rel(Path("/tmp/x.json")) == "/tmp/x.json"
+
+
+def test_eval_e2e_variant_label():
+    p = e2e.build_parser()
+    assert e2e.variant_label(p.parse_args([])) == "k3"
+    assert e2e.variant_label(p.parse_args(["--k", "5", "--max-per-article", "1", "--slot-enrichment", "--tag-injection"])) \
+        == "k5+cap1+D2+E"
+    assert e2e.variant_label(p.parse_args(["--k", "5", "--max-per-article", "1", "--core-first", "--guide-injection"])) \
+        == "k5+cap1+E2+G"
+    assert e2e.variant_label(p.parse_args(["--tag-injection", "--core-first"])) == "k3+E2"  # E2 implies E
+    assert ev.settings_for("A+E").tag_injection and ev.select_for("v2.1-cap1") == {"max_per_article": 1}

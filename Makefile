@@ -9,7 +9,7 @@ LOAD_ENV := set -a; [ ! -f .env ] || . ./.env; set +a;
 TEST_UNSET := env -u KB_MODE -u DATABASE_URL -u TEST_DATABASE_URL -u CLASSIFIER_MODE -u CLASSIFY_VERSION -u CLASSIFY_MODEL \
 	-u KB_SEARCH_CITATION_EXPANSION -u KB_SEARCH_TERM_EXPANSION -u KB_SEARCH_HYBRID -u KB_SEARCH_TERMS_PATH
 
-.PHONY: run eval-search eval-classify openapi fixtures db-up migrate test test-db ingest-sample ingest-all reindex docker-run
+.PHONY: run eval-search eval-classify eval-e2e openapi fixtures db-up migrate test test-db ingest-sample ingest-all reindex docker-run
 
 run:  ## API server on :8000 (KB_MODE etc. from .env)
 	$(LOAD_ENV) .venv/bin/uvicorn kb.main:app --port 8000
@@ -23,6 +23,11 @@ eval-search:  ## search ablations on data/eval/qa_gold.jsonl (real DB; offline: 
 
 eval-classify:  ## classify eval on data/eval/classify_gold.jsonl (real DB, CLASSIFY_MODEL; offline: cache miss fails) [ONLINE=1]
 	$(LOAD_ENV) $(PY) scripts/eval_classify.py $(if $(ONLINE),--online,--offline)
+
+E2E_ARGS ?=  # e.g. "--slot-enrichment --runs 3 --no-cache"
+
+eval-e2e:  ## query+slots → /search → simulated labels → /classify on classify_gold (real DB; offline: cache miss fails) [ONLINE=1 E2E_ARGS=…]
+	$(LOAD_ENV) $(PY) scripts/eval_e2e.py $(if $(ONLINE),--online,--offline) $(E2E_ARGS)
 
 openapi:  ## write the tracked OpenAPI snapshot openapi.json (tests fail when it is stale)
 	$(TEST_UNSET) $(PY) scripts/export_openapi.py

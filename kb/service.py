@@ -25,7 +25,10 @@ def search(req: SearchRequest, repo: EvidenceRepository) -> SearchResponse:
     with stage("retrieve"):
         hits = repo.search(req)
     with stage("select"):
-        picked = domain.select_search_results(hits.candidates, req.filters, req.top_k_per_source, hits.rank)
+        cap = {"max_per_article": hits.max_per_article} if hits.max_per_article is not None else {}  # experiment knob
+        picked = domain.select_search_results(hits.candidates, req.filters, req.top_k_per_source, hits.rank, **cap)
+        if hits.reserved:  # search v3: guaranteed law/decree chunks after the quota (core paragraphs bypass one-per-조)
+            picked = domain.append_reserved(picked, hits.reserved, hits.uncapped)
     return SearchResponse(query_tags=hits.query_tags, evidences=picked, request_id=rid)
 
 

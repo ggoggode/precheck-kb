@@ -698,6 +698,7 @@
       },
       "JobStage": {
         "enum": [
+          "fetch",
           "parse",
           "chunk",
           "embed"

@@ -23,7 +23,7 @@ def test_applies_all(migrated):
     with psycopg.connect(url) as conn:
         tables = {r[0] for r in conn.execute(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'kb'")}
-        assert tables == {"documents", "chunks", "chunk_embeddings"}
+        assert tables == {"documents", "chunks", "chunk_embeddings", "ingest_jobs"}
         assert conn.execute("SELECT 1 FROM pg_extension WHERE extname = 'vector'").fetchone()
 
 

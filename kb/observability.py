@@ -48,6 +48,12 @@ def resolve_request_id(request_id: str | None = None) -> str:
     return rid
 
 
+def current_request_id() -> str | None:
+    """request_id of the request being served (None outside a request)."""
+    timer = _current.get()
+    return timer.request_id if timer is not None else None
+
+
 @contextmanager
 def stage(name: str):
     start = time.perf_counter()

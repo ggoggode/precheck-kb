@@ -26,6 +26,8 @@ PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점
 | `GET /kb/articles/{article_key}/history` | 실제, **[provisional]**. 법령 판이 하나씩이라 지금은 사실상 1건 |
 | `GET /kb/documents` | 실제 |
 | `POST /kb/documents`, `POST /kb/laws/sync`, `GET /kb/jobs/{job_id}` | **고정 예시 응답** (적재는 `python -m ingest`로 한다) |
+
+> 2026-11-14 변경(추가만): job의 `stage` 열거형에 `fetch`(법령 API 호출 단계)가 들어갔다(`fetch | parse | chunk | embed`). 기존 값은 그대로이고 응답 모양도 같다. 2번·3번은 지금 jobs API(`/kb/laws/sync`, `/kb/jobs/{job_id}`, `POST /kb/documents`)를 호출하지 않으므로 할 일이 없다. 실제 법령 동기화는 `KB_MODE=real` 배선(다음 단계) 뒤 이 표를 갱신한다.
 | `GET /health` | 실제 |
 
 판정 품질(개발 문항 7 × 3회, gpt-4.1-mini, classify-v2.6): 고정 근거 21/21, 질의+slots → /search(v3.1, k=3) → /classify 엔드투엔드 21/21, 근거 밖 인용 0. 개발 문항은 튜닝에 쓰였다. 별도 홀드아웃-1(6문항, 사용자 gold)은 classify-v2.5로 한 번만 실행해 **3/18**(공식) — 실패는 모두 모델이 보유 정보의 "원래 수집"을 확정 `collect_use` 쟁점으로 낸 것 → 이후 **쟁점 정책**(아래 §4, `docs/human/07-classify-policy.md`)을 정하고 v2.6에서 고쳤다(같은 문항 재실행 12/18은 튜닝 뒤라 홀드아웃 성능이 아님). 수치는 `docs/human/experiments.md`.

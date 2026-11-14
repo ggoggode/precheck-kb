@@ -33,7 +33,7 @@ def test_startup_loads_env_without_override_and_logs_line(tmp_path, monkeypatch,
     finally:
         os.environ.pop("KB_STARTUP_TEST_NEW", None)
         deps.get_repository.cache_clear()
-    assert line == "startup kb_mode=dummy repository=FixtureRepository classifier=FixtureClassifier"
+    assert line == "startup kb_mode=dummy repository=FixtureRepository classifier=FixtureClassifier jobs=InMemoryJobService"
     assert [r.getMessage() for r in caplog.records if r.name == "kb.startup"] == [line]
     assert os.environ["KB_STARTUP_TEST_SET"] == "from-env"
 
@@ -41,3 +41,16 @@ def test_startup_loads_env_without_override_and_logs_line(tmp_path, monkeypatch,
 def test_startup_without_env_file(tmp_path, monkeypatch):
     monkeypatch.setenv("KB_MODE", "dummy")
     assert main.startup(tmp_path / "missing.env").startswith("startup kb_mode=dummy ")
+
+
+def test_dummy_startup_never_imports_ingest():
+    """kb/real/jobs.py imports ingest/ lazily: a KB_MODE=dummy server (import + lifespan + one request) must leave
+    ingest and its heavy dependency (pymupdf) out of sys.modules. Fresh interpreter so other tests cannot preload them."""
+    code = ("import sys; from fastapi.testclient import TestClient; import kb.main as m\n"
+            "with TestClient(m.app) as c:\n    assert c.get('/health').status_code == 200\n"
+            "print(sorted(n for n in sys.modules if n == 'ingest' or n.startswith('ingest.') or n in ('pymupdf', 'fitz')))")
+    env = {**os.environ, "KB_MODE": "dummy"}
+    env.pop("DATABASE_URL", None)
+    out = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).parents[1], env=env,
+                         capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1]
+    assert out == "[]", f"dummy startup imported: {out}"

@@ -12,29 +12,33 @@ Design and decisions: docs/human/08-laws-sync-design.md.
   never contains a URL or the OC key.
 - Concurrency: one queued/running law_sync at a time (partial unique index); a second request gets that job.
 - Restart: reap_on_startup() marks queued/running jobs failed (the thread died with the process).
+- ingest/ is imported lazily (first sync / job run), so app startup and KB_MODE=dummy never import it or PyMuPDF.
 """
+from __future__ import annotations
+
 import os
 import re
 import threading
 import uuid
 from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import httpx
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from db.migrate import to_psycopg_url
-from ingest import chunk, fetch, load, parse
-from ingest import manifest as manifest_mod
-from ingest.manifest import Manifest, Source
 from kb.domain import article_of
+from kb.real.db_url import to_psycopg_url
 from kb.dummy.jobs import InMemoryJobService
 from kb.errors import InvalidInputError
 from kb.observability import current_request_id
 from kb.ports import DocumentUpload, Embedder
 from schemas import Job, JobKind, JobStage, JobStatus, LawSyncRequest
+
+if TYPE_CHECKING:  # ingest/ is imported lazily (sync_laws / the job run): app startup and KB_MODE=dummy never load it
+    from ingest import fetch
+    from ingest.manifest import Manifest, Source
 
 ERROR_MAX = 500
 _URL = re.compile(r"https?://\S+")
@@ -108,14 +112,17 @@ def row_to_job(row: dict) -> Job:
 
 
 class RealJobService:
-    def __init__(self, database_url: str, *, manifest: Manifest | None = None, data_dir: Path = Path("data"),
-                 api_factory: Callable[[Manifest], fetch.LawApi] | None = None,
+    def __init__(self, database_url: str, *, manifest: Manifest | None = None, data_dir: Path | None = None,
+                 tags_dir: Path | None = None, api_factory: Callable[[Manifest], fetch.LawApi] | None = None,
                  embedder_factory: Callable[[], Embedder] | None = None,
                  excludes: set[str] | None = None, run_inline: bool = False):
+        """data_dir: where parse/chunk outputs go (default env KB_INGEST_DIR or `data`); tags_dir: data/tags
+        (default env KB_TAGS_DIR or `data/tags`); manifest: default env KB_MANIFEST or data/sources.yaml."""
         self.url = to_psycopg_url(database_url)
         self._manifest = manifest
-        self.data_dir = Path(data_dir)
-        self._api_factory = api_factory or (lambda m: fetch.LawApi(m.defaults))
+        self.data_dir = Path(data_dir or os.environ.get("KB_INGEST_DIR", "data"))
+        self.tags_dir = Path(tags_dir or os.environ.get("KB_TAGS_DIR", "data/tags"))
+        self._api_factory = api_factory or _default_law_api
         self._embedder_factory = embedder_factory
         self._excludes = excludes
         self.run_inline = run_inline  # tests: run the pipeline in the calling thread
@@ -127,7 +134,8 @@ class RealJobService:
     @property
     def manifest(self) -> Manifest:
         if self._manifest is None:
-            self._manifest = manifest_mod.load()
+            from ingest import manifest as manifest_mod
+            self._manifest = manifest_mod.load(Path(os.environ.get("KB_MANIFEST", manifest_mod.MANIFEST_PATH)))
         return self._manifest
 
     def sync_laws(self, req: LawSyncRequest | None) -> Job:
@@ -198,9 +206,13 @@ class RealJobService:
         return article_hashes(rows)
 
     def _run(self, job_id: str, codes: list[str]) -> None:
+        import httpx
+
+        from ingest import chunk, fetch, load, parse
+
         m = self.manifest
         raw_dir = Path(m.defaults.get("raw_dir", "data/raw"))
-        parsed_dir, chunks_dir, tags_dir = self.data_dir / "parsed", self.data_dir / "chunks", self.data_dir / "tags"
+        parsed_dir, chunks_dir, tags_dir = self.data_dir / "parsed", self.data_dir / "chunks", self.tags_dir
         quiet = lambda *_: None  # noqa: E731
         stage, where = JobStage.fetch, ""
         try:
@@ -250,6 +262,11 @@ class RealJobService:
                          finished_at=NOW)
             if not isinstance(e, Exception):
                 raise
+
+
+def _default_law_api(m: Manifest) -> fetch.LawApi:
+    from ingest import fetch
+    return fetch.LawApi(m.defaults)
 
 
 def _default_embedder() -> Embedder:

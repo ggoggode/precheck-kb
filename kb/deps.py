@@ -1,4 +1,4 @@
-"""구현 선택을 한 곳에서 한다. KB_MODE 환경변수(기본 dummy)로 저장소를 고른다. real = PgRepository + 더미 작업.
+"""구현 선택을 한 곳에서 한다. KB_MODE 환경변수(기본 dummy)로 저장소와 적재 job 서비스를 고른다. real = PgRepository + RealJobService(법령 동기화 실제, 문서 업로드는 고정 예시).
 분류기는 CLASSIFIER_MODE(기본 dummy)로 따로 고른다: llm = CLASSIFY_VERSION(기본 v2 = LLMClassifierV2 + 판정표, v1.1 = LLMClassifier).
 CLASSIFY_MODEL 필수, 근거 본문은 KB_MODE 저장소에서 조회.
 
@@ -60,7 +60,13 @@ def get_classifier() -> Classifier:
 
 @cache
 def get_job_service() -> JobService:
-    if kb_mode() in ("dummy", "real"):  # v1 real mode swaps only the repository
+    if kb_mode() == "dummy":
         from kb.dummy.jobs import InMemoryJobService
         return InMemoryJobService()
+    if kb_mode() == "real":  # law_sync real (kb.ingest_jobs + worker thread); document upload stays the fixed sample
+        from kb.real.jobs import RealJobService
+        url = os.environ.get("DATABASE_URL")
+        if not url:
+            raise RuntimeError("KB_MODE=real needs DATABASE_URL")
+        return RealJobService(url)
     raise _unsupported()

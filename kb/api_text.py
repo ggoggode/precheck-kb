@@ -8,7 +8,7 @@ APP = (
     "PreCheck 1번 파트: 공개 법령·안내서·사례 KB의 근거 검색과 처리 유형 판정 API. "
     "검색·청크·관련 근거·개정 이력·문서 목록은 Postgres + pgvector에 적재한 공개 자료를 조회한다. "
     "판정(/classify)은 CLASSIFIER_MODE=llm이면 LLM 판정(CLASSIFY_VERSION=v2 판정표 기본)이고, 그 외에는 고정 예시 응답이다. "
-    "적재 job(/kb/documents 업로드, /kb/laws/sync, /kb/jobs)은 아직 고정 예시 응답이다. "
+    "법령 동기화(/kb/laws/sync → /kb/jobs)는 실제 적재 job이고, 문서 업로드(/kb/documents)는 아직 고정 예시 응답이다. "
     "[provisional] 표시된 history·related는 형식이 바뀔 수 있다. 다른 파트와의 연동 규칙은 저장소의 INTEGRATION.md."
 )
 SEARCH = (
@@ -40,7 +40,17 @@ UPLOAD_DOCUMENT = ("문서 업로드. 비동기 적재 job을 만들고 202로 d
                    + FIXED.format(what="파싱·적재") + " 파일은 KB에 들어가지 않는다.")
 UPLOAD_SOURCE_TYPE = "guide|qa|decision|dispute|precedent. law·decree·notice는 400"
 EXCLUDE_IDS = "쉼표로 구분한 문자열"
-SYNC_LAWS = ("법령 동기화. 비동기 적재 job을 만들고 202로 job_id를 돌려준다. body를 생략하면 등록된 법령 전체가 대상이다. "
-             + FIXED.format(what="동기화") + " 법령 갱신은 지금은 `python -m ingest`로 한다.")
-GET_JOB = ("적재 job 상태. stage는 status가 running·failed일 때만, changed_articles는 law_sync에서만 값이 있다. 없는 job_id는 404. "
-           + FIXED.format(what="적재 진행 상태") + " job은 메모리에만 있어 서버를 재시작하면 사라진다(실패 예시 job_sample_failed만 남음).")
+SYNC_LAWS = (
+    "법령 동기화. 비동기 적재 job을 만들고 202로 job_id를 돌려준다. body를 생략하면 등록된 법령 전체(PIPA·PIPA_DECREE·NETWORK_ACT)가 대상이고, "
+    "등록되지 않았거나 법령이 아닌 코드는 400. 단계는 fetch(법령 API) → parse → chunk → embed(적재+임베딩, 법령마다 한 트랜잭션). "
+    "law_sync는 한 번에 하나만 돈다: 진행 중(queued·running) job이 있으면 새 job을 만들지 않고 그 job_id를 돌려준다. "
+    "같은 판을 다시 동기화하면 changed_articles=[]이고 임베딩 호출이 없다. 실패한 job은 KB를 바꾸지 않는다(그 법령의 트랜잭션은 롤백, 앞서 끝난 법령은 유지). "
+    "오프라인 모드에서는 고정 예시 응답이다."
+)
+GET_JOB = (
+    "적재 job 상태. stage는 status가 running·failed일 때만 값이 있다(fetch|parse|chunk|embed). "
+    "chunk_count는 job이 그 법령에 대해 upsert한 청크 수(법령의 청크 파일에 든 모든 판). "
+    "changed_articles는 law_sync에서만: 적재 전 KB의 최신 판과 비교해 본문 해시가 달라진 조 키(새 조·사라진 조 포함, 처음 적재는 전부). "
+    "error는 실패 단계의 메시지(URL·키 없음). 없는 job_id는 404. 서버가 재시작되면 진행 중이던 job은 failed로 남는다. "
+    "오프라인 모드의 job은 메모리에만 있어 재시작하면 사라진다."
+)

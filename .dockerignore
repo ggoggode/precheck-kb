@@ -1,12 +1,16 @@
-# Build context = runtime only. The Dockerfile copies requirements.txt, schemas/ and kb/ (incl. kb/data fixtures).
-# Never send secrets, local docs, pipeline data or dev tooling to the daemon.
+# Build context = runtime only. The Dockerfile copies requirements.txt, schemas/, kb/ (incl. kb/data fixtures) and,
+# for the real /kb/laws/sync, ingest/, db/ and the three tracked data files (manifest, tags, exclude list).
+# Never send secrets, local docs, pipeline data (raw/parsed/chunks/dump/eval results) or dev tooling to the daemon.
 .env
 .env.*
 !.env.example
 docs
 data
-db
-ingest
+!data/sources.yaml
+!data/tags
+!data/eval
+data/eval/*
+!data/eval/exclude_ids.txt
 scripts
 tests
 .venv

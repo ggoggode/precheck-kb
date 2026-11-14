@@ -135,6 +135,12 @@ def fetch_law_api(source: Source, api: LawApi, raw_dir: Path, force: bool = Fals
     return Fetched(**{**result.__dict__, "skipped": False})
 
 
+def redact(message: str, api: "LawApi | None") -> str:
+    """httpx error text echoes the request URL (with OC=...): never print the key."""
+    oc = (api.params.get("OC") if api else None) or ""
+    return message.replace(oc, "<redacted>") if oc else message
+
+
 def check_manual(source: Source) -> tuple[Path | None, bool]:
     """(save_path, exists). save_path None when it still has an unresolved {placeholder}."""
     save = source.acquisition.get("save_path", "")
@@ -156,7 +162,7 @@ def run(manifest: Manifest, *, doc: str | None, sample: bool, method: str | None
                 f = fetch_law_api(source, api, raw_dir, force)
             except (FetchError, httpx.HTTPError) as e:
                 failures += 1
-                out(f"FAIL  {source.doc_code}: {e}")
+                out(f"FAIL  {source.doc_code}: {redact(str(e), api)}")
                 continue
             state = "skip (exists)" if f.skipped else "fetched"
             out(f"{state:14} {f.doc_code:12} {f.target:5} {f.id_param}={f.id:<8} date={f.date}  {f.path}")

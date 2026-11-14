@@ -85,7 +85,7 @@ def env(fresh_db, tmp_path, monkeypatch):
     emb = CountingEmbedder(migrate.embed_dim())
 
     def service(api: RecordedApi, embedder=None) -> RealJobService:
-        return RealJobService(fresh_db, manifest=build_manifest(tmp_path / "raw"), data_dir=tmp_path,
+        return RealJobService(fresh_db, manifest=build_manifest(tmp_path / "raw"), data_dir=tmp_path, tags_dir=tmp_path / "tags",
                              api_factory=api.law_api, embedder_factory=lambda: embedder or emb,
                              excludes=set(), run_inline=True)
     return {"db": fresh_db, "tmp": tmp_path, "emb": emb, "service": service}

@@ -81,7 +81,7 @@ make db-restore DUMP=data/dump/precheck_kb_2026-11-14T2136.dump CONFIRM=1
  QA@v2025-12             | qa          |     99
  SPAM_GUIDE@v2025-12     | guide       |    150
 ```
-합계 1,219개 청크(검색 대상 993 + 개인정보 보호법 직전 판 superseded 226). 덤프에는 안내서 원문이 들어 있다(**무단전재 금지** 자료). 팀 안에서만 직접 전달하고 어디에도 커밋·업로드하지 않는다(`data/dump/`는 gitignore).
+합계 1,219개 청크(`/search`가 돌려줄 수 있는 현행 975 + 개인정보 보호법 직전 판 superseded 224 + 삭제 조문 repealed 20; 처음 적재는 삭제 조문 18개를 포함한 993행). 덤프에는 안내서 원문이 들어 있다(**무단전재 금지** 자료). 팀 안에서만 직접 전달하고 어디에도 커밋·업로드하지 않는다(`data/dump/`는 gitignore).
 
 ```bash
 make run

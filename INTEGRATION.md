@@ -19,7 +19,7 @@ PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점
 
 | 엔드포인트 | 상태 (2026-11-13, 최종 라운드) |
 |---|---|
-| `POST /search` | 실제. Postgres + pgvector, 검색 대상 993개 청크(+ 과거 판 PIPA 2025-10-02 226개는 `superseded`로 `/search`에 나오지 않고 `/kb/chunks`·history에서만 보임)(개인정보보호법·시행령·정보통신망법 제50조대·통합 안내서·스팸 안내서·질의응답집·대법원 2016도13263). 검색 **v3.1** = 벡터 + 인용 확장(RRF) + 법령·시행령 **조당 1청크** + slots가 가리키는 처리 유형의 **핵심 조 보장**(`data/tags/core.yaml`, 할당량 뒤에 덧붙임; 핵심 **항**이 여럿인 조는 그 항을 모두 넣음) |
+| `POST /search` | 실제. Postgres + pgvector, 청크 1,219개 = `/search`가 돌려줄 수 있는 현행 975개 + 과거 판 PIPA 2025-10-02 `superseded` 224개(`/search`에 나오지 않고 `/kb/chunks`·history에서만 보임) + 삭제 조문 `repealed` 20개(검색 제외)(개인정보보호법·시행령·정보통신망법 제50조대·통합 안내서·스팸 안내서·질의응답집·대법원 2016도13263). 검색 **v3.1** = 벡터 + 인용 확장(RRF) + 법령·시행령 **조당 1청크** + slots가 가리키는 처리 유형의 **핵심 조 보장**(`data/tags/core.yaml`, 할당량 뒤에 덧붙임; 핵심 **항**이 여럿인 조는 그 항을 모두 넣음) |
 | `POST /classify` | 실제 (`CLASSIFIER_MODE=llm`). 기본 계열 v2 = LLM이 활동·후보 유형·결정 슬롯을 내고, 판정표(`kb/real/classify_rules.yaml`)가 슬롯 값으로 유형·분기를 결정 + 결정적 후처리. 프롬프트 `classify-v2.6`, 모델 `gpt-4.1-mini`. `CLASSIFIER_MODE`를 지정하지 않으면 **고정 예시 응답** |
 | `GET /kb/chunks/{chunk_id}` | 실제 |
 | `GET /kb/chunks/{chunk_id}/related` | 실제, **[provisional]** 형식이 바뀔 수 있음 (법령·시행령 청크만 결과가 있음) |

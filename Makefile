@@ -9,7 +9,7 @@ LOAD_ENV := set -a; [ ! -f .env ] || . ./.env; set +a;
 TEST_UNSET := env -u KB_MODE -u DATABASE_URL -u TEST_DATABASE_URL -u CLASSIFIER_MODE -u CLASSIFY_VERSION -u CLASSIFY_MODEL \
 	-u KB_SEARCH_CITATION_EXPANSION -u KB_SEARCH_TERM_EXPANSION -u KB_SEARCH_HYBRID -u KB_SEARCH_TERMS_PATH
 
-.PHONY: run eval-search eval-classify eval-e2e openapi fixtures db-up migrate db-dump db-restore test test-db ingest-sample ingest-all reindex docker-run
+.PHONY: run eval-search eval-classify eval-e2e openapi fixtures db-up migrate db-dump db-restore test test-db test-cov ingest-sample ingest-all reindex docker-run
 
 PORT ?= 8000
 
@@ -75,6 +75,17 @@ test-db:  ## integration tests against the *_test database (needs `make db-up`)
 	[ -n "$$url" ] || { echo "test-db: set DATABASE_URL or TEST_DATABASE_URL in .env" >&2; exit 1; }; \
 	echo "$(PY) -m pytest -q -m db  (TEST_DATABASE_URL=<db>_test)"; \
 	$(TEST_UNSET) TEST_DATABASE_URL="$$url" $(PY) -m pytest -q -m db
+
+# Coverage of both suites (pytest-cov, dev dependency). Line coverage for kb/ ingest/ schemas/ db/ scripts/;
+# the test-db half needs the *_test database (same URL rule as test-db). Data files: .coverage.* (gitignored).
+COV_PKGS := --cov=kb --cov=ingest --cov=schemas --cov=db --cov=scripts
+
+test-cov:  ## `make test` + `make test-db` under coverage → combined line-coverage report (needs `make db-up`)
+	@$(LOAD_ENV) url="$${TEST_DATABASE_URL:-$$(printf '%s' "$$DATABASE_URL" | sed -E 's#/([^/?]+)(\?.*)?$$#/\1_test\2#')}"; \
+	COVERAGE_FILE=.coverage.test $(TEST_UNSET) $(PY) -m pytest -q $(COV_PKGS) --cov-report= ; \
+	COVERAGE_FILE=.coverage.db $(TEST_UNSET) TEST_DATABASE_URL="$$url" $(PY) -m pytest -q -m db $(COV_PKGS) --cov-report= ; \
+	COVERAGE_FILE=.coverage.all $(PY) -m coverage erase; \
+	COVERAGE_FILE=.coverage.all $(PY) -m coverage combine --keep .coverage.test .coverage.db && COVERAGE_FILE=.coverage.all $(PY) -m coverage report --skip-empty
 
 ingest-sample:  ## fetch→parse→chunk→load the in_sample docs (needs LAW_OC, embeddings key, db)
 	$(LOAD_ENV) $(PY) -m ingest all --sample

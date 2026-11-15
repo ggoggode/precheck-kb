@@ -1,0 +1,47 @@
+# Fast tests + OpenAPI snapshot on every push and pull request.
+# Offline by design: no database, no secrets. `make test` runs with KB_MODE/DATABASE_URL/CLASSIFIER_MODE/KB_SEARCH_*
+# removed from the environment, so the app starts in fixture mode and LAW_OC / OPENAI_API_KEY are never read.
+# The DB integration tests (`make test-db`) are not run here.
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"   # same minor as the runtime image (Dockerfile: python:3.12.16-slim)
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install (pinned)
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Guard — no secrets, no DB, no .env in this job
+        run: |
+          test -z "${LAW_OC:-}" && test -z "${OPENAI_API_KEY:-}" && test -z "${DATABASE_URL:-}" && test ! -f .env
+          echo "ok: LAW_OC / OPENAI_API_KEY / DATABASE_URL unset, no .env"
+
+      - name: make test (fast tests, fixture mode)
+        run: make test PY=python
+
+      - name: OpenAPI snapshot is current
+        run: |
+          make openapi PY=python
+          git diff --exit-code -- openapi.json
+          python -m pytest -q tests/test_openapi_snapshot.py

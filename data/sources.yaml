@@ -86,20 +86,71 @@ sources:
     law_area: network
     priority: P1
     in_sample: false
-    acquisition: { method: law_api, target: law, query: 정보통신망 이용촉진 및 정보보호 등에 관한 법률 시행령, scope: articles, articles: TBD }
-    notes: 광고 표기, 수신동의 정기 확인 조항. 조문 번호는 원문으로 확인 후 채우기
-    status: to_verify
+    scenario: true
+    acquisition:
+      method: law_api
+      target: law
+      query: 정보통신망 이용촉진 및 정보보호 등에 관한 법률 시행령
+      scope: articles
+      select: { articles: ["61", "62", "62-2", "62-3"] }   # 2026-11-18 원문 확인: 전송기준, 무료 수신거부, 처리 결과 통지, 수신동의 여부 확인
+    chunking: { unit: article, split_long_by: paragraph, prefix: "정보통신망법 시행령 > {조 제목}" }
+    tag_defaults: { processing_types: [ad_message] }
+    notes: 광고 표기, 수신동의 정기 확인 조항
+    status: verified
     license: 공공데이터, 제한 없음
 
+  # ── 시나리오 세트 (2026-11-18): 3번 파트 시장조사(재위탁·광고성 정보·제3자 제공·국외 이전·AI 학습) 기준 추가 자료.
+  #    in_sample: false 그대로 → `make ingest-sample`(동결된 기본 코퍼스 1,219)에는 들어가지 않고 `make ingest-scenario`로만 적재
   - doc_code: STD_GUIDELINE
-    title: 표준 개인정보 보호지침 (고시)
+    title: 표준 개인정보 보호지침
     source_type: notice
     law_area: pipa
     priority: P1
     in_sample: false
+    scenario: true
     acquisition: { method: law_api, target: admrul, query: 표준 개인정보 보호지침, scope: all_articles }
-    chunking: { unit: article }
-    status: to_verify
+    chunking: { unit: article, split_long_by: paragraph, prefix: "표준 개인정보 보호지침 > {조 제목}" }
+    notes: 동의 받는 방법, 위탁(수탁자 선정·감독), 처리방침 작성·공개 기준. 별표 7개는 적재하지 않음
+    status: verified            # 2026-11-18 실제 호출로 응답 키 확인
+    license: 공공데이터
+
+  - doc_code: XBORDER_RULE
+    title: 개인정보 국외 이전 운영 등에 관한 규정
+    source_type: notice
+    law_area: pipa
+    priority: P1
+    in_sample: false
+    scenario: true
+    acquisition: { method: law_api, target: admrul, query: 개인정보 국외 이전 운영 등에 관한 규정, scope: all_articles }
+    chunking: { unit: article, split_long_by: paragraph, prefix: "개인정보 국외 이전 운영 등에 관한 규정 > {조 제목}" }
+    notes: 태그 없음(위원회 운영 조문이 섞여 있어 일괄 태그하지 않음). 재수탁사 해외 보관(C고객센터→감마AI), 해외 입점 판매자 시나리오
+    status: verified
+    license: 공공데이터
+
+  - doc_code: PROC_METHOD
+    title: 개인정보 처리 방법에 관한 고시
+    source_type: notice
+    law_area: pipa
+    priority: P1
+    in_sample: false
+    scenario: true
+    acquisition: { method: law_api, target: admrul, query: 개인정보 처리 방법에 관한 고시, scope: all_articles }
+    chunking: { unit: article, split_long_by: paragraph, prefix: "개인정보 처리 방법에 관한 고시 > {조 제목}" }
+    notes: 동의 받는 방법·법정대리인 동의(만 14세 미만) 세부 기준
+    status: verified
+    license: 공공데이터
+
+  - doc_code: SAFETY_STD
+    title: 개인정보의 안전성 확보조치 기준
+    source_type: notice
+    law_area: pipa
+    priority: P2
+    in_sample: false
+    scenario: true
+    acquisition: { method: law_api, target: admrul, query: 개인정보의 안전성 확보조치 기준, scope: all_articles }
+    chunking: { unit: article, split_long_by: paragraph, prefix: "개인정보의 안전성 확보조치 기준 > {조 제목}" }
+    notes: 수탁·재수탁사 관리·감독 계획(접근 권한, 파기 확인) 조치의 근거
+    status: verified
     license: 공공데이터
 
   - doc_code: CREDIT_ACT
@@ -290,6 +341,50 @@ sources:
     tag_defaults: { processing_types: [provide, entrust], outcome: violation }
     status: to_verify             # 판례 본문 제공 여부 (일부 출처는 본문 미제공)
     license: 판례, 제한 없음
+
+  # ── 시나리오 세트: 개인정보보호위원회 결정문 (law API target=ppc). 결정문일련번호(acquisition.id)는
+  #    `scripts/find_decisions.py <키워드>`로 찾는다. 사건마다 항목 하나, chunk_id = PIPC_DEC:{의안번호}
+  - doc_code: PIPC_DEC
+    title: 개인정보위 결정 제2026-011-075호 (전자상거래 사업자 개인정보 유출 — 안전조치·국외 이전)
+    source_type: decision
+    law_area: pipa
+    priority: P1
+    in_sample: false
+    scenario: true
+    acquisition: { method: law_api, target: ppc, id: 10991 }
+    chunk_id: PIPC_DEC:2026-011-075
+    chunking: { unit: case, split: [주문, 이유] }
+    tag_defaults: { outcome: violation }
+    status: verified
+    license: 공개 결정문
+
+  - doc_code: PIPC_DEC
+    title: 개인정보위 결정 제2026-002-004호 (쇼핑몰 솔루션 수탁자 — 위·수탁 관계의 안전조치)
+    source_type: decision
+    law_area: pipa
+    priority: P1
+    in_sample: false
+    scenario: true
+    acquisition: { method: law_api, target: ppc, id: 10455 }
+    chunk_id: PIPC_DEC:2026-002-004
+    chunking: { unit: case, split: [주문, 이유] }
+    tag_defaults: { processing_types: [entrust], outcome: violation }
+    status: verified
+    license: 공개 결정문
+
+  - doc_code: PIPC_DEC
+    title: 개인정보위 결정 제2025-207-166호 (광고대행 사업자 시정조치)
+    source_type: decision
+    law_area: pipa
+    priority: P2
+    in_sample: false
+    scenario: true
+    acquisition: { method: law_api, target: ppc, id: 10527 }
+    chunk_id: PIPC_DEC:2025-207-166
+    chunking: { unit: case, split: [주문, 이유] }
+    tag_defaults: { outcome: violation }
+    status: verified
+    license: 공개 결정문
 
   - doc_code: DEC
     title: 개인정보위 결정문 - 마케팅 동의 필수 설정·포괄 동의 처분

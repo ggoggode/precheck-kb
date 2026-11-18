@@ -110,5 +110,11 @@ def test_select_rule_by_number_and_branch_skips_deleted(body):
     assert keys == ["PIPA:8"]
 
 
+def test_select_explicit_article_list(body):
+    keys = [r["article_key"] for r in law_parser.parse_law(
+        body, doc_code="PIPA", select={"articles": ["8", "28-8"]})]
+    assert keys == ["PIPA:8", "PIPA:28-8"]
+
+
 def test_unit_key_is_trace_only(by_key):
     assert by_key["PIPA:28-8"]["unit_key"] == "0028081"  # 7 digits AAAABBF; never used for selection

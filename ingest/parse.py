@@ -2,6 +2,8 @@
 
 law_api target law  → law_parser (every raw version file in data/raw/{doc}/)
 law_api target prec → prec_parser (the file named by the entry's chunk_id)
+law_api target admrul → admrul_parser (every raw version file; 고시 articles in the law record shape)
+law_api target ppc → dec_parser (the file named by the entry's chunk_id; 개인정보보호위원회 결정문)
 manual_download     → pdf_parser, driven by the entry's `parse:` block (skipped if the PDF is missing)
 Also writes data/parsed/{doc}.stats.json (counts used by the contents-page gate).
 """
@@ -9,7 +11,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ingest import law_parser, pdf_parser, prec_parser
+from ingest import admrul_parser, dec_parser, law_parser, pdf_parser, prec_parser
 from ingest.manifest import Manifest, Source
 
 PARSED_DIR = Path("data/parsed")
@@ -46,6 +48,11 @@ def raw_files(raw_dir: Path, doc_code: str) -> list[Path]:
     return sorted(p for p in (raw_dir / doc_code).glob("*.json") if not p.name.endswith(".meta.json"))
 
 
+def dec_parser_case(source: Source) -> str:
+    chunk_id = source.raw.get("chunk_id")
+    return chunk_id.split(":", 1)[1] if chunk_id else str(source.acquisition["id"])
+
+
 def parse_source(source: Source, raw_dir: Path, codes: dict[str, str], stats: DocStats) -> list[dict]:
     if source.target == "law":
         records = []
@@ -73,6 +80,32 @@ def parse_source(source: Source, raw_dir: Path, codes: dict[str, str], stats: Do
         stats.files += 1
         stats.cases += 1
         stats.holdings += len(rec["holdings"])
+        stats.summary += len(rec["summary"])
+        stats.reasoning += len(rec["reasoning"])
+        return [rec]
+    if source.target == "admrul":
+        records = []
+        for path in raw_files(raw_dir, source.doc_code):
+            body = json.loads(path.read_text(encoding="utf-8"))
+            recs = admrul_parser.parse_admrul(body, doc_code=source.doc_code, select=source.acquisition.get("select"))
+            stats.files += 1
+            stats.articles += len(recs)
+            stats.paragraphs += sum(len(r["paragraphs"]) for r in recs)
+            stats.repealed += sum(r["is_repealed"] for r in recs)
+            if n := admrul_parser.appendix_count(body):
+                stats.notes.append(f"{n} 별표 not chunked ({path.name})")
+            records += recs
+        return records
+    if source.target == "ppc":
+        case_id = dec_parser_case(source)
+        path = raw_dir / source.doc_code / f"{case_id}.json"
+        if not path.exists():
+            stats.notes.append(f"missing {path} (run fetch first)")
+            return []
+        rec = dec_parser.parse_decision(json.loads(path.read_text(encoding="utf-8")),
+                                        doc_code=source.doc_code, case_id=case_id)
+        stats.files += 1
+        stats.cases += 1
         stats.summary += len(rec["summary"])
         stats.reasoning += len(rec["reasoning"])
         return [rec]

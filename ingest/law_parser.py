@@ -113,6 +113,8 @@ def _selected(no: str, branch: str | None, repealed: bool, select: dict | None) 
         return True
     if select.get("skip_deleted") and repealed:
         return False
+    if "articles" in select:  # explicit list of "조[-가지]" keys, e.g. ["61", "62-2"]
+        return (f"{no}-{branch}" if branch else str(no)) in {str(a) for a in select["articles"]}
     if "article" in select and no != str(select["article"]):
         return False
     if branch and select.get("branches", "all") != "all":

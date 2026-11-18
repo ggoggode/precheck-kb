@@ -46,7 +46,7 @@
           "entruster"
         ],
         "outcome": null,
-        "score": 0.2775408024859798,
+        "score": 0.2781277650933589,
         "url": null
       },
       {
@@ -73,7 +73,7 @@
           "recipient"
         ],
         "outcome": null,
-        "score": 0.2863181667926389,
+        "score": 0.28634853518488457,
         "url": null
       },
       {
@@ -99,7 +99,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.26042033581636337,
+        "score": 0.2604899114558814,
         "url": null
       },
       {
@@ -124,7 +124,7 @@
           "provider"
         ],
         "outcome": null,
-        "score": 0.2957361660484805,
+        "score": 0.29570396509185637,
         "url": null
       },
       {
@@ -147,7 +147,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.35658117644567555,
+        "score": 0.35711249836274184,
         "url": null
       },
       {
@@ -171,7 +171,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.5033196391646517,
+        "score": 0.5030503345543377,
         "url": null
       },
       {
@@ -194,7 +194,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.45368975199152517,
+        "score": 0.4543178613424945,
         "url": null
       },
       {
@@ -230,7 +230,7 @@
         ],
         "obligated_parties": [],
         "outcome": "violation",
-        "score": 0.28216464660183194,
+        "score": 0.28192398494339654,
         "url": null
       },
       {
@@ -254,7 +254,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.34660440076739585,
+        "score": 0.34707075236029006,
         "url": null
       },
       {
@@ -275,7 +275,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.4257842191715988,
+        "score": 0.42471138077919135,
         "url": null
       },
       {
@@ -298,7 +298,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.39641080892458547,
+        "score": 0.39613162656364487,
         "url": null
       },
       {
@@ -334,7 +334,7 @@
         ],
         "obligated_parties": [],
         "outcome": "violation",
-        "score": 0.2677653123865529,
+        "score": 0.2677926594435702,
         "url": null
       },
       {
@@ -357,7 +357,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.4243549960102069,
+        "score": 0.42428600855557264,
         "url": null
       },
       {
@@ -381,7 +381,7 @@
         "processing_types": [],
         "obligated_parties": [],
         "outcome": null,
-        "score": 0.3740899140405354,
+        "score": 0.37425253933598834,
         "url": null
       },
       {
@@ -417,7 +417,7 @@
         ],
         "obligated_parties": [],
         "outcome": "violation",
-        "score": 0.26229568372156353,
+        "score": 0.2622709792620903,
         "url": null
       },
       {
@@ -445,7 +445,7 @@
           "provider"
         ],
         "outcome": null,
-        "score": 0.2966286351576045,
+        "score": 0.2969799024973494,
         "url": null
       },
       {
@@ -470,17 +470,42 @@
           "provider"
         ],
         "outcome": null,
-        "score": 0.3560120585623472,
+        "score": 0.35629714145627867,
+        "url": null
+      },
+      {
+        "chunk_id": "PIPA:26:6@v2026-09-11",
+        "text": "⑥ 수탁자는 위탁받은 개인정보의 처리 업무를 제3자에게 다시 위탁하려는 경우에는 위탁자의 동의를 받아야 한다. <신설 2023.3.14>",
+        "source_type": "law",
+        "source_title": "개인정보 보호법",
+        "law_area": "pipa",
+        "article": "제26조 제6항",
+        "article_key": "PIPA:26:6",
+        "section_path": "개인정보 보호법 > 제3장 개인정보의 처리 > 제2절 개인정보의 처리 제한 > 제26조(업무위탁에 따른 개인정보의 처리 제한) > 제6항",
+        "effective_date": "2026-09-11",
+        "amended_date": "2026-03-10",
+        "published_date": "2026-03-10",
+        "decision_date": null,
+        "cited_articles": [],
+        "status": "current",
+        "processing_types": [
+          "re_entrust"
+        ],
+        "obligated_parties": [
+          "entrustee"
+        ],
+        "outcome": null,
+        "score": 0.2639710759047904,
         "url": null
       }
     ],
     "request_id": "fixture-saas_chatbot_overseas"
   },
   "generated": {
-    "date": "2026-11-13",
+    "date": "2026-11-19",
     "kb_mode": "real",
-    "search_version": "v3.1",
-    "classify_version": "classify-v2.6",
+    "search_version": "v3.2",
+    "classify_version": "classify-v2.7",
     "classify_model": "gpt-4.1-mini",
     "embed_model": "text-embedding-3-small"
   }

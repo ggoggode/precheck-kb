@@ -57,7 +57,7 @@ def test_real_table_loads_and_prompt_uses_v2_schema():
     msgs, name, schema = clf.chat.calls[0]
     shown = clf.last_stats["evidences_shown"]
     assert name == "classify_v2" and schema == output_schema([f"E{i}" for i in range(1, shown + 1)])
-    assert msgs[0]["content"] == SYSTEM and PROMPT_VERSION == "classify-v2.6"
+    assert msgs[0]["content"] == SYSTEM and PROMPT_VERSION == "classify-v2.7"
     assert "new_collection" in schema["properties"]["activities"]["items"]["properties"]
     assert t.reuse_guarantee.counterparty_use_not == {"own_use"}
     assert t.cross_border_guarantee and t.cross_border_guarantee.type == "cross_border" \
@@ -348,3 +348,21 @@ def test_tail_adds_slot_ruled_risk_by_code():
     o = out([act(["provide", "entrust"], slot="counterparty_use")], risks=["recipient_own_purpose"])
     clf, r = run(o, ids=(LAW17, LAW26), counterparty_use="own_use")
     assert r.risk_factors == ["recipient_own_purpose"] and clf.last_stats["added_risks"] == 0  # already there → not twice
+
+
+def test_slot_compat_is_applied_before_the_prompt_and_the_table_v27():
+    """Part 2's 2026-11-18 slots: counterparty="none" beside a typed counterparty no longer drops the transfer, and
+    storage is read from storage_location / ai_training."""
+    o = out([act(["provide", "entrust"], slot="counterparty_use")])
+    clf, r = run(o, counterparty="none", counterparty_use="own_use")          # a plain "안 넘김": the guard still drops
+    assert r.issues == [] and clf.last_stats["guard_dropped"] == 2
+    clf, r = run(o, counterparty="none", counterparty_use="own_use", counterparty_relation="seller",
+                 counterparty_name="판매자")
+    assert [(i.type, i.decided_by) for i in r.issues] == [("provide", "rule")] and "recipient_own_purpose" in r.risk_factors
+    assert '"counterparty": null' in clf.chat.calls[0][0][1]["content"]       # the prompt shows the effective slots
+    # storage derived from the split slots: the vendor_training rule and the cross-border guarantee read it
+    o = out([act(["provide", "entrust"], slot="storage")])
+    _, r = run(o, counterparty="domestic_vendor", storage_location="domestic", ai_training="no")
+    assert [(i.type, i.decided_by) for i in r.issues] == [("entrust", "rule")]
+    _, r = run(o, counterparty="domestic_vendor", ai_training="yes")
+    assert [(i.type, i.decided_by) for i in r.issues] == [("provide", "rule")]

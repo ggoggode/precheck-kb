@@ -121,7 +121,7 @@ fetch가 `law API rejected the request`로 멈추면 OC 키의 호출 IP 등록�
 | `CLASSIFY_MODEL` | 판정 모델(기본값 없음, `llm`이면 필수) | 판정 켤 때 | `gpt-4.1-mini` |
 | `CLASSIFY_VERSION` | 판정 계열 `v2`(판정표, 기본) 또는 `v1.1` | 선택 | `v2` |
 | `EMBED_MODEL` / `EMBED_DIM` | 임베딩 모델·차원. 덤프와 같아야 한다(`text-embedding-3-small`, 1536) | B·C | `text-embedding-3-small` / `1536` |
-| `KB_SEARCH_*` | 검색 플래그. 비워 두면 검색 v3.1 기본값. 실험용 | 건드리지 않음 | (주석) |
+| `KB_SEARCH_*` | 검색 플래그. 비워 두면 검색 v3.2 기본값. 실험용 | 건드리지 않음 | (주석) |
 | `APP_PORT` | `docker compose up app`에서 앱을 노출할 호스트 포트(미지정 8000) | compose로 앱 띄울 때 | `8001` |
 
 ## 판정 켜기 (`/classify`를 실제 LLM 판정으로)
@@ -193,7 +193,7 @@ python3 -c 'import json; print(json.dumps(json.load(open("tests/fixtures/shared/
 - **[INTEGRATION.md](INTEGRATION.md)**: 연동 규칙(chunk_id 형식, `type: null` + `branches` 해석, `insufficient` 뜻, `is_valid` 규칙, 재시도·타임아웃)과 2번·3번 체크리스트, 각 파트 세션에 붙여 넣을 프롬프트.
 - **[integration/proposals/mapping.md](integration/proposals/mapping.md)**: 2번 슬롯·1번 결과를 3번 입력으로 바꾸는 용어 대응표와 팀 결정 항목 6개. **합의 전 제안**이다.
 - **`openapi.json`**: 서버 없이 읽는 계약 스냅샷(`make openapi`로 갱신, 오래되면 `make test`가 실패). 모델은 `schemas/`(`from schemas import Evidence, ClassifyResult`).
-- **`tests/fixtures/shared/`**: 시나리오 4개 × `/search`·`/classify`의 실제 요청·응답 짝(검색 v3.1, classify-v2.6). 서버 없이 `response`를 mock으로 쓴다.
+- **`tests/fixtures/shared/`**: 시나리오 4개 × `/search`·`/classify`의 실제 요청·응답 짝(검색 v3.2, classify-v2.7). 서버 없이 `response`를 mock으로 쓴다.
 
 ## 엔드포인트 (10개)
 

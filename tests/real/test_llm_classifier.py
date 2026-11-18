@@ -318,7 +318,7 @@ def test_classifier_mode_unknown_fails(fresh_deps):
 
 def test_prompt_v11_has_glossary_and_party_tags():
     from kb.real import slot_glossary
-    assert "classify-v1.7" == __import__("kb.real.classify_prompt", fromlist=["x"]).PROMPT_VERSION
+    assert "classify-v1.8" == __import__("kb.real.classify_prompt", fromlist=["x"]).PROMPT_VERSION
     assert slot_glossary.render() in SYSTEM and "{SLOT_GLOSSARY}" not in SYSTEM
     assert "ad_message 쟁점 하나로 따로" in SYSTEM and "근거 id(E1, E2, …)로만 인용" in SYSTEM  # ads own issue; aliases
     for key in ("counterparty_use", "counterparty", "storage", "purpose", "data_items", "data_origin"):

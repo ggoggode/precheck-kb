@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT))
 GOLD = ROOT / "data" / "eval" / "classify_gold.jsonl"
 OUT = ROOT / "tests" / "fixtures" / "shared"
 TOP_K = 3
-SEARCH_VERSION = "v3.1"  # docs/human/versions.md: the search default these fixtures were made with
+SEARCH_VERSION = "v3.2"  # docs/human/versions.md: the search default these fixtures were made with
 
 # fixture name → gold id (data/eval/classify_gold.jsonl; evidence ids there are reviewed and fixed)
 SCENARIOS = {

@@ -19,8 +19,8 @@ PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점
 
 | 엔드포인트 | 상태 (2026-11-13, 최종 라운드) |
 |---|---|
-| `POST /search` | 실제. Postgres + pgvector, 청크 1,219개 = `/search`가 돌려줄 수 있는 현행 975개 + 과거 판 PIPA 2025-10-02 `superseded` 224개(`/search`에 나오지 않고 `/kb/chunks`·history에서만 보임) + 삭제 조문 `repealed` 20개(검색 제외)(개인정보보호법·시행령·정보통신망법 제50조대·통합 안내서·스팸 안내서·질의응답집·대법원 2016도13263). 검색 **v3.1** = 벡터 + 인용 확장(RRF) + 법령·시행령 **조당 1청크** + slots가 가리키는 처리 유형의 **핵심 조 보장**(`data/tags/core.yaml`, 할당량 뒤에 덧붙임; 핵심 **항**이 여럿인 조는 그 항을 모두 넣음) |
-| `POST /classify` | 실제 (`CLASSIFIER_MODE=llm`). 기본 계열 v2 = LLM이 활동·후보 유형·결정 슬롯을 내고, 판정표(`kb/real/classify_rules.yaml`)가 슬롯 값으로 유형·분기를 결정 + 결정적 후처리. 프롬프트 `classify-v2.6`, 모델 `gpt-4.1-mini`. `CLASSIFIER_MODE`를 지정하지 않으면 **고정 예시 응답** |
+| `POST /search` | 실제. Postgres + pgvector, 청크 1,219개 = `/search`가 돌려줄 수 있는 현행 975개 + 과거 판 PIPA 2025-10-02 `superseded` 224개(`/search`에 나오지 않고 `/kb/chunks`·history에서만 보임) + 삭제 조문 `repealed` 20개(검색 제외)(개인정보보호법·시행령·정보통신망법 제50조대·통합 안내서·스팸 안내서·질의응답집·대법원 2016도13263). 검색 **v3.2** = 벡터 + 인용 확장(RRF) + 법령·시행령 **조당 1청크** + slots가 가리키는 처리 유형의 **핵심 조 보장**(`data/tags/core.yaml`, 할당량 뒤에 덧붙임; 핵심 **항**이 여럿인 조는 그 항을 모두 넣음) |
+| `POST /classify` | 실제 (`CLASSIFIER_MODE=llm`). 기본 계열 v2 = LLM이 활동·후보 유형·결정 슬롯을 내고, 판정표(`kb/real/classify_rules.yaml`)가 슬롯 값으로 유형·분기를 결정 + 결정적 후처리. 프롬프트 `classify-v2.7`, 모델 `gpt-4.1-mini`. `CLASSIFIER_MODE`를 지정하지 않으면 **고정 예시 응답** |
 | `GET /kb/chunks/{chunk_id}` | 실제 |
 | `GET /kb/chunks/{chunk_id}/related` | 실제, **[provisional]** 형식이 바뀔 수 있음 (법령·시행령 청크만 결과가 있음) |
 | `GET /kb/articles/{article_key}/history` | 실제, **[provisional]**. 법령 판이 하나씩이라 지금은 사실상 1건 |
@@ -31,7 +31,7 @@ PreCheck는 B2C 커머스·멤버십 플랫폼용 개인정보 처리 사전 점
 > 2026-11-14 변경(추가만): job의 `stage` 열거형에 `fetch`(법령 API 호출 단계)가 들어갔다(`fetch | parse | chunk | embed`). 기존 값은 그대로이고 응답 모양도 같다. 2번·3번은 지금 jobs API(`/kb/laws/sync`, `/kb/jobs/{job_id}`, `POST /kb/documents`)를 호출하지 않으므로 할 일이 없다. 실제 법령 동기화는 같은 날 `KB_MODE=real`에 배선됐다(위 표). 인증은 없다(사내 네트워크 전제).
 | `GET /health` | 실제 |
 
-판정 품질(개발 문항 7 × 3회, gpt-4.1-mini, classify-v2.6): 고정 근거 21/21, 질의+slots → /search(v3.1, k=3) → /classify 엔드투엔드 21/21, 근거 밖 인용 0. 개발 문항은 튜닝에 쓰였다. 별도 홀드아웃-1(6문항, 사용자 gold)은 classify-v2.5로 한 번만 실행해 **3/18**(공식) — 실패는 모두 모델이 보유 정보의 "원래 수집"을 확정 `collect_use` 쟁점으로 낸 것 → 이후 **쟁점 정책**(아래 §4, `docs/human/07-classify-policy.md`)을 정하고 v2.6에서 고쳤다(같은 문항 재실행 12/18은 튜닝 뒤라 홀드아웃 성능이 아님). 수치는 `docs/human/experiments.md`.
+판정 품질(개발 문항 7 × 3회, gpt-4.1-mini): 고정 근거 21/21(classify-v2.6 측정; v2.7은 이 문항들에 같은 입력을 만든다), 질의+slots → /search(v3.2, k=3) → /classify(v2.7) 엔드투엔드 21/21, 근거 밖 인용 0. 개발 문항은 튜닝에 쓰였다. 별도 홀드아웃-1(6문항, 사용자 gold)은 classify-v2.5로 한 번만 실행해 **3/18**(공식) — 실패는 모두 모델이 보유 정보의 "원래 수집"을 확정 `collect_use` 쟁점으로 낸 것 → 이후 **쟁점 정책**(아래 §4, `docs/human/07-classify-policy.md`)을 정하고 v2.6에서 고쳤다(같은 문항 재실행 12/18은 튜닝 뒤라 홀드아웃 성능이 아님). 수치는 `docs/human/experiments.md`.
 
 ## 2. 실행
 
@@ -221,6 +221,7 @@ cited_ok = {a for e in evidences for a in e.cited_articles} <= set(amended_map) 
 - **과거 `as_of` 주의**(2026-11-14 확인, 동결 기간 동작 유지): `as_of`를 과거 날짜로 주면 그 날짜에 시행 중이던 판이 `current`, 그보다 뒤에 시행된 판은 **그 날짜에 아직 공포되지 않았더라도** `pending`으로 함께 돌아온다(status는 시행일만 보고 계산하며 공포일은 보지 않는다). 예: `as_of: 2026-01-15` → `PIPA:26:5@v2025-10-02`(current)와 `PIPA:63:2@v2026-09-11`(pending, 시행 2026-09-11)이 나란히. 호출 측은 `effective_date`가 `as_of`보다 훨씬 뒤인 `pending` 근거를 "그 시점의 예정 법령"으로 보지 말고 걸러내거나 참고용으로만 다룬다(`is_valid`는 current에만). 개인정보 보호법만 2판(2026-09-11 현행, 2025-10-02 superseded)이고 다른 법령은 1판이라 `as_of`가 오늘이면 이 상황은 생기지 않는다.
 - 안내서·QA의 `published_date`는 월만 알아 일이 01이다. 안내서가 전제한 법 시행일은 아직 노출하지 않는다.
 - `slots`는 2번 `Slots.model_dump()`를 그대로. `null` = 모름 = 미정이고, `"unknown"`도 같은 뜻이다.
+- **2번의 확장 슬롯(2026-11-18)을 1번도 읽는다**(검색 v3.2 / classify-v2.7, `kb/real/slot_compat.py`; 요청·응답 형식은 그대로): `storage`가 미정이면 `storage_location`·`ai_training`에서 채운다(`foreign` → foreign, `yes` → ai_training, `domestic`+`no` → domestic_no_train). `counterparty`가 `none`인데 `counterparty_name`이나 `counterparty_relation`(vendor·sub_vendor·seller·third_party)이 있으면 미정으로 본다(제공·위탁 후보를 버리지 않음). `counterparty_relation`이 `sub_vendor`이거나 질의에 재위탁 문구가 있으면 검색이 재위탁 핵심 조문 `PIPA:26:6`을 넣고, `vendor`·`sub_vendor`이면 위탁자 의무 항 `PIPA:26:2`·`PIPA:26:4`를 더 넣는다. 확장 슬롯이 없는 요청의 결과는 v3.1 / v2.6과 같다(재위탁 문구가 있는 질의만 `PIPA:26:6`이 추가된다).
 
 ### /classify 입력
 - `evidences_with_labels`: `chunk_id`만 필수. 2번 라벨 키는 그대로 보내도 된다.
@@ -246,12 +247,12 @@ cited_ok = {a for e in evidences for a in e.cited_articles} <= set(amended_map) 
 
 ## 5. 공유 fixture 사용법
 
-`tests/fixtures/shared/{scenario}.{search,classify}.json`, 시나리오 4개: `card_co_unknown`(카드사, counterparty_use=unknown), `card_co_own_use`(같은 질의, own_use), `saas_chatbot_overseas`, `purchase_history_ads`. 실제 KB(검색 v3.1)와 실제 LLM 판정(classify-v2.6, gpt-4.1-mini)의 HTTP 응답 그대로다(2026-11-13 동결 시점에 재생성). 광고 fixture에는 정책대로 원래 수집 `collect_use` 확정 쟁점이 없다(purpose_relation 분기 + 광고 보장만).
+`tests/fixtures/shared/{scenario}.{search,classify}.json`, 시나리오 4개: `card_co_unknown`(카드사, counterparty_use=unknown), `card_co_own_use`(같은 질의, own_use), `saas_chatbot_overseas`, `purchase_history_ads`. 실제 KB(검색 v3.2)와 실제 LLM 판정(classify-v2.7, gpt-4.1-mini)의 HTTP 응답 그대로다(2026-11-19 재생성). 광고 fixture에는 정책대로 원래 수집 `collect_use` 확정 쟁점이 없다(purpose_relation 분기 + 광고 보장만).
 
 ```json
 {"scenario": "card_co_unknown", "gold_id": "SCN:counterparty_unknown", "endpoint": "POST /classify",
  "request": {…그대로 보내면 되는 요청 본문…}, "response": {…HTTP 응답 본문…},
- "generated": {"date": "2026-11-13", "kb_mode": "real", "search_version": "v3.1", "classify_version": "classify-v2.6",
+ "generated": {"date": "2026-11-19", "kb_mode": "real", "search_version": "v3.2", "classify_version": "classify-v2.7",
                "classify_model": "gpt-4.1-mini", "embed_model": "text-embedding-3-small"}}
 ```
 - 1번 서버 없이 개발할 때 `response`를 그대로 mock으로 돌려주면 된다(`request`와 짝이 맞는다). 스키마 검증: `from schemas import SearchResponse, ClassifyResponse` 후 `model_validate(f["response"])`.

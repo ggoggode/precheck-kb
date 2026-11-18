@@ -24,7 +24,9 @@ from schemas import Party, ProcessingType, RiskFactor
 #       storage=foreign and the model gave none (`cross_border_guaranteed`).
 # v1.7: prompt unchanged; the shared reuse guarantee skips counterparty_use=own_use (the recipient's marketing is not
 #       our reuse). v1.x has no new_collection flag, so the original-collection drop of v2.6 does not apply to it.
-PROMPT_VERSION = "classify-v1.7"
+# v1.8: prompt unchanged; slots pass through kb/real/slot_compat first (storage from storage_location/ai_training,
+#       counterparty "none" with a named or typed counterparty → undetermined). No-op without part 2's new slots.
+PROMPT_VERSION = "classify-v1.8"
 SCHEMA_NAME = "classify_v1"
 MAX_EVIDENCE_CHARS = 2000  # per evidence; KB chunks are ≤ ~1,900 chars
 

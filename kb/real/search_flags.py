@@ -35,7 +35,7 @@ kiwipiepy / rank_bm25 are dev-only dependencies (requirements-dev.txt), imported
 import os
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
@@ -144,6 +144,9 @@ TAG_INJECT_ARTICLES = 2  # E: articles guaranteed per candidate type
 
 REUSE_PURPOSES = ("marketing", "analytics")
 TRANSFER_COUNTERPARTIES = ("domestic_vendor", "foreign_vendor")  # a vendor is involved → provide/entrust candidates
+COUNTERPARTY_RELATIONS = ("vendor", "sub_vendor", "seller", "third_party")  # part 2 counterparty_relation: a counterparty exists
+# same list as kb/real/classify_rules.yaml text_only.re_entrust_stated (tests/real/test_search_flags.py keeps them equal)
+RE_ENTRUST_PHRASES = ("재위탁", "다시 위탁", "다시 맡", "재수탁", "하위 수탁", "하위 위탁")
 
 
 def reuse_candidate(slots: Mapping[str, object] | None) -> bool:
@@ -152,14 +155,24 @@ def reuse_candidate(slots: Mapping[str, object] | None) -> bool:
     return bool(slots) and slots.get("purpose") in REUSE_PURPOSES and slots.get("data_origin") != "third_party"
 
 
-def slot_candidate_types(slots: Mapping[str, object] | None) -> list[str]:
+def entrusted_counterparty(slots: Mapping[str, object] | None) -> bool:
+    """v3.2: part 2's counterparty_relation says the counterparty is our 수탁사 (vendor) or its sub-vendor → the
+    entruster's standing duties apply whatever the question asks (core.yaml `entrusted_extra`)."""
+    return bool(slots) and slots.get("counterparty_relation") in ("vendor", "sub_vendor")
+
+
+def slot_candidate_types(slots: Mapping[str, object] | None, query: str = "") -> list[str]:
     """Processing types the part-2 slots imply, first-seen order. D2 mapping (2026-11-12, replaces the first D
     mapping that read counterparty_use: it dropped provide for delegated_only and pushed PIPA:17 out):
     issue_type 제공/위탁 or counterparty ∈ {domestic_vendor, foreign_vendor} → provide, entrust (always; the slot value
     decides the branch, not the retrieval; the counterparty clause is v3, 2026-11-13: a SaaS/vendor request whose
     issue_type is only 국외·AI still needs the entrust core PIPA:26:1); issue_type 마케팅 or purpose=marketing → ad_message;
     issue_type 국외·AI or counterparty=foreign_vendor → cross_border; storage=ai_training → provide;
-    reuse_candidate → collect_use, extra_purpose (added the same night). No slots → []."""
+    reuse_candidate → collect_use, extra_purpose (added the same night). No slots → [].
+    v3.2 (2026-11-19, part 2's new slots; callers pass slot_compat.effective_slots): counterparty_relation names a
+    counterparty → provide, entrust; storage=foreign or storage_location=foreign → cross_border;
+    counterparty_relation=sub_vendor or a re-entrust phrase in the query (the classify table's text_only list) →
+    entrust, re_entrust — until now nothing mapped to re_entrust, so its core PIPA:26:6 was never injected."""
     if not slots:
         return []
     out: list[str] = []
@@ -167,14 +180,18 @@ def slot_candidate_types(slots: Mapping[str, object] | None) -> list[str]:
     def add(*types: str) -> None:
         out.extend(t for t in types if t not in out)
     issue = set(slots.get("issue_type") or [])
-    if "제공/위탁" in issue or slots.get("counterparty") in TRANSFER_COUNTERPARTIES:
+    relation = slots.get("counterparty_relation")
+    if "제공/위탁" in issue or slots.get("counterparty") in TRANSFER_COUNTERPARTIES or relation in COUNTERPARTY_RELATIONS:
         add("provide", "entrust")
     if "마케팅" in issue or slots.get("purpose") == "marketing":
         add("ad_message")
-    if "국외·AI" in issue or slots.get("counterparty") == "foreign_vendor":
+    if "국외·AI" in issue or slots.get("counterparty") == "foreign_vendor" \
+            or "foreign" in (slots.get("storage"), slots.get("storage_location")):
         add("cross_border")
     if slots.get("storage") == "ai_training":
         add("provide")
+    if relation == "sub_vendor" or any(p in query for p in RE_ENTRUST_PHRASES):
+        add("entrust", "re_entrust")
     if reuse_candidate(slots):
         add("collect_use", "extra_purpose")
     return out
@@ -187,17 +204,21 @@ class CoreArticles:
     reuse_extra: dict[str, list[str]]  # type → keys added only when reuse_candidate(slots)
     party: dict[str, str]              # type → obligated party preferred inside an article
     status: str = "draft"
+    # v3.2: type → keys added only when entrusted_counterparty(slots) (part 2 says the counterparty is our 수탁사)
+    entrusted_extra: dict[str, list[str]] = field(default_factory=dict)
 
-    def keys_for(self, ptype: str, reuse: bool) -> list[str]:
+    def keys_for(self, ptype: str, reuse: bool, entrusted: bool = False) -> list[str]:
         keys = list(self.core.get(ptype, []))
         if reuse:
             keys += [k for k in self.reuse_extra.get(ptype, []) if k not in keys]
+        if entrusted:
+            keys += [k for k in self.entrusted_extra.get(ptype, []) if k not in keys]
         return keys
 
     @property
     def all_keys(self) -> list[str]:
         out: list[str] = []
-        for d in (self.core, self.reuse_extra):
+        for d in (self.core, self.reuse_extra, self.entrusted_extra):
             for ks in d.values():
                 out += [k for k in ks if k not in out]
         return out
@@ -210,7 +231,8 @@ def load_core(path: Path) -> CoreArticles:
     def lists(section: str) -> dict[str, list[str]]:
         return {str(k): [str(x) for x in (v or [])] for k, v in (data.get(section) or {}).items()}
     return CoreArticles(lists("core"), lists("reuse_extra"),
-                        {str(k): str(v) for k, v in (data.get("party") or {}).items()}, str(data.get("status", "draft")))
+                        {str(k): str(v) for k, v in (data.get("party") or {}).items()}, str(data.get("status", "draft")),
+                        lists("entrusted_extra"))
 
 
 def paragraph_key(e: Evidence, types: Sequence[str], party: Mapping[str, str],

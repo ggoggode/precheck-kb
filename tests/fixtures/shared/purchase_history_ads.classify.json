@@ -42,17 +42,25 @@
     "status": "ok",
     "issues": [
       {
+        "type": "ad_message",
+        "reason": "구매 이력은 기존에 주문 처리 목적으로 수집한 정보이며, 이를 광고 목적으로 다시 이용하여 맞춤형 광고 문자를 보내는 활동이다.",
+        "decided_by": "llm",
+        "cited_chunk_ids": [
+          "PIPA:15@v2026-09-11",
+          "NETWORK_ACT:50@v2026-10-02"
+        ],
+        "evidence_strength": "moderate",
+        "branches": []
+      },
+      {
         "type": null,
-        "reason": "구매 이력은 주문 처리 목적으로 수집되었으나, 이를 광고 목적으로 다시 이용하는 것이므로 당초 목적과의 관련성에 따라 수집 목적 밖 이용 여부가 갈린다. 광고 문자는 영리목적 광고성 정보 전송에 해당한다.",
+        "reason": "슬롯에 마케팅·분석 목적이 있어 규칙이 추가한 쟁점이다. 이미 보유한 개인정보를 다른 용도로 다시 이용하는 활동으로, 당초 수집 목적과의 관련성에 따라 수집·이용 범위 안인지 목적 외 이용인지 갈린다.",
         "decided_by": "rule",
         "cited_chunk_ids": [
           "PIPA:15@v2026-09-11",
-          "PIPA:18:2@v2026-09-11",
-          "PIPA_DECREE:14-2@v2026-11-10",
-          "GUIDE_UNIFIED:2-4:p03@v2025-07",
-          "NETWORK_ACT:50@v2026-10-02"
+          "PIPA:18:2@v2026-09-11"
         ],
-        "evidence_strength": "strong",
+        "evidence_strength": "moderate",
         "branches": [
           {
             "if": {
@@ -73,16 +81,6 @@
             "type": "extra_purpose"
           }
         ]
-      },
-      {
-        "type": "ad_message",
-        "reason": "질의·슬롯에 광고·홍보 메시지 전송이 있어 규칙이 추가한 쟁점이다. 영리목적 광고성 정보 전송에 해당한다.",
-        "decided_by": "rule",
-        "cited_chunk_ids": [
-          "NETWORK_ACT:50@v2026-10-02"
-        ],
-        "evidence_strength": "moderate",
-        "branches": []
       }
     ],
     "risk_factors": [],
@@ -90,31 +88,15 @@
       {
         "party": "provider",
         "code": "PIPA:15",
-        "text": "개인정보처리자는 개인정보를 수집할 때 동의를 받고, 당초 수집 목적과 합리적으로 관련된 범위 내에서 이용해야 한다.",
+        "text": "개인정보처리자는 개인정보를 수집할 때 동의를 받고, 이용 목적을 정보주체에게 알려야 한다.",
         "cited_chunk_ids": [
           "PIPA:15@v2026-09-11"
         ]
       },
       {
-        "party": "provider",
-        "code": "PIPA:18:2",
-        "text": "개인정보처리자는 목적 외 이용 시 정보주체의 별도 동의를 받아야 한다.",
-        "cited_chunk_ids": [
-          "PIPA:18:2@v2026-09-11"
-        ]
-      },
-      {
-        "party": "provider",
-        "code": "PIPA_DECREE:14-2",
-        "text": "개인정보처리자는 추가적 이용 시 당초 수집 목적과 관련성, 예측 가능성, 정보주체 이익 침해 여부 등을 고려해야 한다.",
-        "cited_chunk_ids": [
-          "PIPA_DECREE:14-2@v2026-11-10"
-        ]
-      },
-      {
         "party": "all",
         "code": "NETWORK_ACT:50",
-        "text": "영리목적 광고성 정보 전송 시 수신자의 명시적 사전 동의를 받아야 한다.",
+        "text": "영리목적 광고성 정보를 전송하려면 수신자의 명시적인 사전 동의를 받아야 한다.",
         "cited_chunk_ids": [
           "NETWORK_ACT:50@v2026-10-02"
         ]
@@ -124,10 +106,10 @@
     "request_id": "fixture-purchase_history_ads"
   },
   "generated": {
-    "date": "2026-11-13",
+    "date": "2026-11-19",
     "kb_mode": "real",
-    "search_version": "v3.1",
-    "classify_version": "classify-v2.6",
+    "search_version": "v3.2",
+    "classify_version": "classify-v2.7",
     "classify_model": "gpt-4.1-mini",
     "embed_model": "text-embedding-3-small"
   }

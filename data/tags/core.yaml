@@ -21,7 +21,7 @@ review:
 
 core:
   provide: [PIPA:17]
-  entrust: [PIPA:26:1]          # 위탁자 의무(문서·공개·교육·감독). 26:5(수탁자)가 아니라 1항
+  entrust: [PIPA:26:1]          # 위탁자 의무(문서). 26:5(수탁자)가 아니라 1항. 2항(공개)·4항(교육·감독)은 entrusted_extra
   re_entrust: [PIPA:26:6]       # 수탁자의 재위탁 — 위탁자 동의
   cross_border: [PIPA:28-8:1]   # 1항(국외 이전 금지 원칙 + 허용 사유·동의). 28-8은 항 청크뿐이고 1~6항 태그가 모두 같음
   ad_message: [NETWORK_ACT:50]
@@ -30,6 +30,11 @@ core:
   collect_use: [PIPA:15]
 
 # 재이용 후보(purpose ∈ {marketing, analytics} 이고 data_origin ≠ third_party)가 켜졌을 때만 더 넣는 조
+# v3.2 (2026-11-19): 2번 슬롯 counterparty_relation이 vendor(수탁사)·sub_vendor(수탁사의 하위 업체)일 때만 추가.
+# 위탁 관계가 확인된 요청에는 위탁자의 상시 의무(2항 수탁자·위탁 업무 공개, 4항 교육·감독)를 함께 준다.
+# 모든 제공/위탁 요청에 넣으면 dev e2e에서 SaaS 문항이 0/3으로 떨어져(26조 항이 늘어 28-8 요구사항을 빠뜨림) 조건부로 둔다.
+entrusted_extra:
+  entrust: [PIPA:26:2, PIPA:26:4]
 reuse_extra:
   collect_use: [PIPA_DECREE:14-2]   # 추가 이용·제공의 기준(15조 3항·17조 4항 위임). 태그 없음 → core로만 들어옴
 

@@ -26,7 +26,7 @@ from datetime import date
 
 from kb.domain import LAW, article_of
 from kb.ports import Embedder, SearchHits
-from kb.real import search_flags
+from kb.real import search_flags, slot_compat
 from kb.real.search_flags import SearchSettings
 from schemas import (
     DocumentInfo,
@@ -102,6 +102,7 @@ class PgRepository:
 
     def search(self, req: SearchRequest, exclude: Collection[str] = ()) -> SearchHits:
         st = self.settings
+        req = req.model_copy(update={"slots": slot_compat.effective_slots(req.slots)})  # v3.2: part 2's new slots
         as_of, types = self._scope(req)
         [qvec] = self.embedder.embed([req.query])
         if st.term_expansion or st.hybrid:  # experiment path (full scan), any combination incl. A
@@ -115,7 +116,7 @@ class PgRepository:
         if st.injects or st.guide_injection or st.max_per_article is not None:  # experiment knobs read by service.search
             law_types = {t.value for t in LAW}
             wanted = sorted(law_types & set(types)) if types else sorted(law_types)
-            ctypes = search_flags.slot_candidate_types(req.slots)
+            ctypes = search_flags.slot_candidate_types(req.slots, req.query)
             core = search_flags.load_core(st.core_path)
             core_keys = self._core_keys(req, ctypes, core)
             reserved = self._tag_injection(req, qvec, as_of, wanted, exclude, ctypes, core, core_keys) if st.injects else []
@@ -136,7 +137,8 @@ class PgRepository:
     @staticmethod
     def _core_keys(req: SearchRequest, ctypes: list[str], core: search_flags.CoreArticles) -> set[str]:
         reuse = search_flags.reuse_candidate(req.slots)
-        return {k for t in ctypes for k in core.keys_for(t, reuse)}
+        entrusted = search_flags.entrusted_counterparty(req.slots)
+        return {k for t in ctypes for k in core.keys_for(t, reuse, entrusted)}
 
     @staticmethod
     def _merge_core(candidates: list[Evidence], rank: dict[str, float] | None,
@@ -174,6 +176,7 @@ class PgRepository:
             return []
         st = self.settings
         reuse = search_flags.reuse_candidate(req.slots)
+        entrusted = search_flags.entrusted_counterparty(req.slots)
         out: list[Evidence] = []
         seen_articles: set[str] = set()
         seen_ids: set[str] = set()
@@ -189,7 +192,7 @@ class PgRepository:
         for t in ctypes:
             n = 0
             if st.core_first:
-                for key in core.keys_for(t, reuse):
+                for key in core.keys_for(t, reuse, entrusted):
                     a = article_of(key)
                     if a in seen_articles and key == a:  # article key: one chunk per 조; paragraph keys all enter
                         continue
@@ -319,7 +322,7 @@ class PgRepository:
                        depth: int) -> dict[str, list[str]]:
         """D: slots → candidate types → statute-term query → pgvector top-`depth` per law type.
         {source_type: [chunk_id, ...]} best first; {} when the slots map to nothing or no law type is wanted."""
-        types = search_flags.slot_candidate_types(req.slots)
+        types = search_flags.slot_candidate_types(req.slots, req.query)
         query = search_flags.slot_query(types, search_flags.load_terms(self.settings.terms_path))
         if not query or not law_types:
             return {}

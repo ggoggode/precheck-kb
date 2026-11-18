@@ -73,6 +73,23 @@ def test_slot_candidate_types_follow_the_d2_mapping():
     assert not sf.reuse_candidate({"purpose": "event"}) and not sf.reuse_candidate(None)
 
 
+def test_slot_candidate_types_v32_reads_part2_extension_slots_and_re_entrust_phrases():
+    sc = sf.slot_candidate_types
+    for rel in ("vendor", "seller", "third_party"):
+        assert sc({"counterparty_relation": rel}) == ["provide", "entrust"]
+    assert sc({"counterparty_relation": "unknown"}) == [] and sc({"counterparty_relation": None}) == []
+    # re-entrust: the relation slot or the phrase in the query (same phrases as the classify table)
+    assert sc({"counterparty_relation": "sub_vendor"}) == ["provide", "entrust", "re_entrust"]
+    assert sc({"issue_type": ["제공/위탁"]}, "수탁사가 재위탁 동의를 요청했다") == ["provide", "entrust", "re_entrust"]
+    assert sc({"law_area": ["pipa"]}, "업체가 다른 업체에 처리를 다시 맡긴다") == ["entrust", "re_entrust"]
+    assert sc({"issue_type": ["제공/위탁"]}, "택배사에 주소를 전달한다") == ["provide", "entrust"]
+    assert sc(None, "재위탁") == [] and sc({}, "재위탁") == []  # no slots → no injection (QA eval path unchanged)
+    assert sc({"storage_location": "foreign"}) == ["cross_border"] and sc({"storage": "foreign"}) == ["cross_border"]
+    from kb.real import classify_rules
+    table = classify_rules.load()
+    assert tuple(table.text_only[0].query_contains_any) == sf.RE_ENTRUST_PHRASES
+
+
 def test_core_articles_file_is_valid_and_covers_every_type():
     from schemas import Party, ProcessingType
     core = sf.load_core(sf.DEFAULT_CORE_PATH)
@@ -83,6 +100,11 @@ def test_core_articles_file_is_valid_and_covers_every_type():
         parts = k.split(":")
         assert 2 <= len(parts) <= 3 and parts[0].isupper() and parts[1].replace("-", "").isdigit(), k
     assert core.keys_for("entrust", reuse=False) == ["PIPA:26:1"]
+    # v3.2: the entruster's standing duties (공개, 교육·감독) only when part 2 says the counterparty is our 수탁사
+    assert core.keys_for("entrust", reuse=False, entrusted=True) == ["PIPA:26:1", "PIPA:26:2", "PIPA:26:4"]
+    assert sf.entrusted_counterparty({"counterparty_relation": "vendor"}) and sf.entrusted_counterparty({"counterparty_relation": "sub_vendor"})
+    assert not sf.entrusted_counterparty({"counterparty_relation": "seller"}) and not sf.entrusted_counterparty({"counterparty": "domestic_vendor"}) and not sf.entrusted_counterparty(None)
+    assert core.keys_for("re_entrust", reuse=False) == ["PIPA:26:6"]
     assert core.keys_for("cross_border", reuse=False) == ["PIPA:28-8:1"]
     assert core.keys_for("extra_purpose", reuse=False) == ["PIPA:18:1", "PIPA:18:2"]  # 18:1 rule, 18:2 exceptions
     assert core.keys_for("collect_use", reuse=False) == ["PIPA:15"]

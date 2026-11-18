@@ -38,7 +38,7 @@ from pydantic import ValidationError
 
 from kb import domain
 from kb.ports import ChatModel, EvidenceRepository
-from kb.real import classify_rules
+from kb.real import classify_rules, slot_compat
 from kb.real.classify_prompt import PROMPT_VERSION, SCHEMA_NAME, EvidenceView, alias_map, build_messages, output_schema
 from kb.real.llm import LLMError
 from schemas import (
@@ -142,6 +142,8 @@ class LLMClassifier:
 
     # ---- port ----
     def classify(self, req: ClassifyRequest) -> ClassifyResult:
+        # v2.7 / v1.8: the prompt and every rule read the slots through slot_compat (part 2's 2026-11-18 slots)
+        req = req.model_copy(update={"slots": slot_compat.effective_slots(req.slots) or {}})
         views = self.evidence_views(req)
         shown = len({e.chunk_id for e in req.evidences_with_labels})
         self.last_stats = {"evidences_shown": len(views), "evidences_without_text": shown - len(views),

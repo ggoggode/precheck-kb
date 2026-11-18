@@ -10,10 +10,16 @@ history (acquisition.history_versions: N, law only, CLI `python -m ingest fetch`
     data/raw/{doc}/{시행일자 ISO}.json, same body shape as target=law (verified 2026-11-14).
 Each raw file gets a sidecar {name}.meta.json (ids, dates, search hit minus the detail link,
 which echoes the OC key). The raw file is the lawService response body, unmodified.
+law_api (target admrul, 행정규칙·고시): lawSearch → exact 행정규칙명 == acquisition.query (현행) → 행정규칙일련번호
+    → lawService ID=. saved as data/raw/{doc}/{시행일자 ISO}.json (keys seen 2026-11-18)
+law_api (target ppc, 개인정보보호위원회 결정문): no search step. 안건명 is generic and one 의안번호 can have
+    several 결정문일련번호, so the manifest pins `acquisition.id` (결정문일련번호; find it with
+    scripts/find_decisions.py) → lawService ID=. saved as data/raw/{doc}/{case id from chunk_id}.json
 manual_download: only checks save_path; missing → print landing_url and skip (not an error).
 Idempotent: an existing raw file is not fetched again unless force=True.
 """
 import json
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -29,7 +35,10 @@ TARGETS = {
     "law": ("LawSearch", "law", "법령", "법령명한글", "법령일련번호", "MST"),
     "eflaw": ("LawSearch", "law", "법령", "법령명한글", "법령일련번호", "MST"),  # 시행일 기준 연혁 (keys seen 2026-11-14)
     "prec": ("PrecSearch", "prec", "PrecService", "사건번호", "판례일련번호", "ID"),
+    "admrul": ("AdmRulSearch", "admrul", "AdmRulService", "행정규칙명", "행정규칙일련번호", "ID"),  # keys seen 2026-11-18
+    "ppc": ("Ppc", "ppc", "PpcService", "결정문일련번호", "결정문일련번호", "ID"),             # keys seen 2026-11-18
 }
+CURRENT_FIELD = {"law": "현행연혁코드", "admrul": "현행연혁구분"}  # value "현행" marks the version in force
 
 
 class FetchError(Exception):
@@ -48,7 +57,10 @@ class Fetched:
 
 
 def iso(yyyymmdd: str) -> str:
-    """'20260911' or '2017.04.07' → '2026-09-11'."""
+    """'20260911', '2017.04.07' or '2026.6.10.' → ISO date."""
+    parts = re.findall(r"\d+", yyyymmdd)
+    if len(parts) == 3 and len(parts[0]) == 4:  # separated, month/day possibly unpadded
+        return f"{parts[0]}-{int(parts[1]):02d}-{int(parts[2]):02d}"
     digits = yyyymmdd.replace(".", "").replace("-", "").strip()
     if len(digits) != 8 or not digits.isdigit():
         raise FetchError(f"unexpected date format: {yyyymmdd!r}")
@@ -95,8 +107,8 @@ class LawApi:
 def exact_hit(source: Source, hits: list[dict]) -> dict:
     _, _, _, match_field, _, _ = TARGETS[source.target]
     matches = [h for h in hits if h.get(match_field) == source.query]
-    if source.target == "law":
-        current = [h for h in matches if h.get("현행연혁코드") == "현행"]
+    if source.target in CURRENT_FIELD:
+        current = [h for h in matches if h.get(CURRENT_FIELD[source.target]) == "현행"]
         matches = current or matches
     if len(matches) != 1:
         found = [h.get(match_field) for h in hits]
@@ -107,7 +119,7 @@ def exact_hit(source: Source, hits: list[dict]) -> dict:
 
 def raw_name(source: Source, hit: dict) -> tuple[str, str]:
     """(file stem, ISO date) for the raw file."""
-    if source.target == "law":
+    if source.target in ("law", "admrul"):
         date = iso(hit["시행일자"])
         return date, date
     date = iso(hit["선고일자"])
@@ -120,6 +132,8 @@ def fetch_law_api(source: Source, api: LawApi, raw_dir: Path, force: bool = Fals
     if source.target not in TARGETS:
         raise FetchError(f"{source.doc_code}: target {source.target!r} not supported yet "
                          "(verify its response keys with a real call first)")
+    if source.target == "ppc":
+        return fetch_decision(source, api, raw_dir, force)
     _, _, _, _, id_field, id_param = TARGETS[source.target]
     hit = exact_hit(source, api.search(source.target, source.query))
     stem, date = raw_name(source, hit)
@@ -138,6 +152,37 @@ def fetch_law_api(source: Source, api: LawApi, raw_dir: Path, force: bool = Fals
     }
     path.with_suffix(".meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     return Fetched(**{**result.__dict__, "skipped": False})
+
+
+def decision_stem(source: Source) -> str:
+    chunk_id = source.raw.get("chunk_id")
+    return chunk_id.split(":", 1)[1] if chunk_id else str(source.acquisition["id"])
+
+
+def fetch_decision(source: Source, api: LawApi, raw_dir: Path, force: bool = False) -> Fetched:
+    """개인정보보호위원회 결정문 (target=ppc) by its pinned 결정문일련번호 (acquisition.id)."""
+    if not source.acquisition.get("id"):
+        raise FetchError(f"{source.doc_code}: target ppc needs acquisition.id (결정문일련번호)")
+    id_ = str(source.acquisition["id"])
+    path = raw_dir / source.doc_code / f"{decision_stem(source)}.json"
+    meta_path = path.with_suffix(".meta.json")
+    if path.exists() and not force:
+        date = json.loads(meta_path.read_text(encoding="utf-8"))["date"] if meta_path.exists() else ""
+        return Fetched(source.doc_code, "ppc", "ID", id_, date, path, skipped=True)
+    body = api.service("ppc", "ID", id_)
+    doc = body["PpcService"].get("의결서")
+    if not isinstance(doc, dict) or not (doc.get("의결연월일") or doc.get("의결일자")):
+        raise FetchError(f"{source.doc_code}: ppc ID={id_} has no 의결서 body (keys {list(body['PpcService'])})")
+    date = iso(doc.get("의결연월일") or doc["의결일자"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(body, ensure_ascii=False, indent=1), encoding="utf-8")
+    meta = {
+        "doc_code": source.doc_code, "target": "ppc", "ID": id_, "date": date,
+        "case_number": doc.get("안건번호"), "case_name": doc.get("안건명"),
+        "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    return Fetched(source.doc_code, "ppc", "ID", id_, date, path, skipped=False)
 
 
 def history_hits(source: Source, hits: list[dict], before: str, n: int) -> list[dict]:

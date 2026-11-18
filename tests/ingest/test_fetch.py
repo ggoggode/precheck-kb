@@ -157,7 +157,7 @@ def test_run_prints_history_line_when_manifest_asks(tmp_path):
 
 
 def test_unsupported_target(tmp_path):
-    s = source(acquisition={"method": "law_api", "target": "admrul", "query": "x"})
+    s = source(acquisition={"method": "law_api", "target": "expc", "query": "x"})
     with pytest.raises(fetch.FetchError, match="not supported"):
         fetch.fetch_law_api(s, api_with(router), tmp_path)
 
@@ -187,3 +187,60 @@ def test_repo_manifest_sample_law_api_entries():
     picked = m.select(sample=True, method="law_api")
     assert [s.doc_code for s in picked] == ["PIPA", "PIPA_DECREE", "NETWORK_ACT", "PREC"]
     assert {s.target for s in picked} <= set(fetch.TARGETS)
+
+
+# ---------------------------------------------------------------- admrul (행정규칙) / ppc (개인정보보호위원회 결정문)
+ADMRUL_SEARCH = {"AdmRulSearch": {"admrul": [
+    {"행정규칙명": "표준 개인정보 보호지침", "행정규칙일련번호": "2100000200000", "시행일자": "20240101", "현행연혁구분": "연혁"},
+    {"행정규칙명": "표준 개인정보 보호지침", "행정규칙일련번호": "2100000257592", "시행일자": "20250411", "현행연혁구분": "현행",
+     "행정규칙상세링크": "/DRF/lawService.do?OC=secret-oc&target=admrul&ID=2100000257592"},
+    {"행정규칙명": "표준 개인정보 보호지침 해설", "행정규칙일련번호": "1", "시행일자": "20250101", "현행연혁구분": "현행"},
+]}}
+ADMRUL_BODY = {"AdmRulService": {"행정규칙기본정보": {"시행일자": "20250411"}, "조문내용": []}}
+PPC_BODY = {"PpcService": {"의결서": {"안건번호": "제2026-011-075호", "안건명": "합성 안건", "의결연월일": "2026.6.10."}}}
+
+
+def admrul_router(request: httpx.Request) -> dict:
+    target = request.url.params["target"]
+    if request.url.path.endswith("lawSearch.do"):
+        assert target == "admrul"
+        return ADMRUL_SEARCH
+    return ADMRUL_BODY if target == "admrul" else PPC_BODY
+
+
+def test_admrul_exact_current_title_saves_by_effective_date(tmp_path):
+    s = source(doc_code="STD_GUIDELINE", source_type="notice",
+               acquisition={"method": "law_api", "target": "admrul", "query": "표준 개인정보 보호지침"})
+    calls: list[httpx.Request] = []
+    f = fetch.fetch_law_api(s, api_with(admrul_router, calls), tmp_path)
+    assert (f.id_param, f.id, f.date) == ("ID", "2100000257592", "2025-04-11")
+    assert f.path == tmp_path / "STD_GUIDELINE" / "2025-04-11.json"
+    assert calls[1].url.params["ID"] == "2100000257592"
+    assert "secret-oc" not in f.path.with_suffix(".meta.json").read_text()
+
+
+def test_decision_is_fetched_by_pinned_serial_without_search(tmp_path):
+    s = source(doc_code="PIPC_DEC", source_type="decision", chunk_id="PIPC_DEC:2026-011-075",
+               acquisition={"method": "law_api", "target": "ppc", "id": 10991})
+    calls: list[httpx.Request] = []
+    f = fetch.fetch_law_api(s, api_with(admrul_router, calls), tmp_path)
+    assert len(calls) == 1 and calls[0].url.params["ID"] == "10991" and calls[0].url.path.endswith("lawService.do")
+    assert (f.date, f.path, f.skipped) == ("2026-06-10", tmp_path / "PIPC_DEC" / "2026-011-075.json", False)
+    again = fetch.fetch_law_api(s, api_with(admrul_router, calls), tmp_path)
+    assert again.skipped and again.date == "2026-06-10" and len(calls) == 1
+
+
+def test_decision_without_id_or_date_is_an_error(tmp_path):
+    s = source(doc_code="PIPC_DEC", acquisition={"method": "law_api", "target": "ppc"})
+    with pytest.raises(fetch.FetchError, match="acquisition.id"):
+        fetch.fetch_law_api(s, api_with(admrul_router), tmp_path)
+    s = source(doc_code="PIPC_DEC", acquisition={"method": "law_api", "target": "ppc", "id": 1})
+    undated = lambda request: {"PpcService": {"의결서": {"안건번호": "x", "의결연월일": None}}}  # noqa: E731
+    with pytest.raises(fetch.FetchError, match="no 의결서 body"):
+        fetch.fetch_law_api(s, api_with(undated), tmp_path)
+
+
+@pytest.mark.parametrize(("raw", "want"), [("20260911", "2026-09-11"), ("2017.04.07", "2017-04-07"),
+                                           ("2026.6.10.", "2026-06-10")])
+def test_iso_accepts_unpadded_dotted_dates(raw, want):
+    assert fetch.iso(raw) == want

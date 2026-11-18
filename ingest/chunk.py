@@ -3,6 +3,8 @@
 chunk_id (docs/agent/contract.md): unit id + optional ":{part}", version always last after "@".
   law/decree   {CODE}:{조}[:{항}]@v{effective_date}      long 항 → {…}:{항}:p01@v…
   precedent    PREC:{case}:h{n} (판시사항) / :s{n} (판결요지 [n]) / :r{NN} (이유, ~1,000 chars merged)
+  notice       {CODE}:{조}[:{항}]@v{effective_date}      행정규칙(고시), same rule as law
+  decision     {CODE}:{case}:o{NN} (주문) / :s{NN} (주요내용·배경·결정요지) / :r{NN} (이유, ~1,000 chars merged)
   guide        {CODE}:{unit}:p{NN}@v{ver} body, :q{NN} 질의응답, :c{NN} 사례, :n{NN} 참고, :j{NN} 판례
                SPAM appendix Q&A: {CODE}:QA-{group}-{n}@v{ver}
   qa           QA:{n:03d}@v{ver}                           > MAX_CHARS → {…}:p01@v…
@@ -165,6 +167,46 @@ def chunk_prec(source: Source, records: list[dict], citer: Citer, tagger: Tagger
     return chunks, docs
 
 
+# ---------------------------------------------------------------- decision (개인정보보호위원회 결정문)
+def chunk_dec(source: Source, records: list[dict], citer: Citer, tagger: Tagger) -> tuple[list[dict], list[dict]]:
+    """One document per decision. The stored doc_code is the case base (PIPC_DEC:{의안번호}), not the manifest
+    doc_code: the repository marks a document superseded when a newer document shares its doc_code, which is right
+    for versions of one law but would hide every decision except the latest one."""
+    chunks, docs = [], []
+    area = source.raw.get("law_area")
+    for r in records:
+        base = source.raw.get("chunk_id") or f"{source.doc_code}:{r['case_id']}"
+        docs.append({
+            "document_id": base, "doc_code": base, "version": r["decision_date"], "title": source.title,
+            "source_type": source.source_type, "law_area": area,
+            "published_date": r["decision_date"], "effective_date": None, "url": None,
+            "is_superseded": False, "is_repealed": False, "basis_date": None,
+        })
+        parts = [(f"o{i:02d}", "주문", t) for i, t in enumerate(merge([r["order"]]) if r["order"] else [], 1)]
+        n = 0
+        for s in r["summary"]:
+            for t in merge([s["text"]]):
+                n += 1
+                parts.append((f"s{n:02d}", s["field"], t))
+        n = 0
+        for sec in r["reasoning"]:
+            label = f"이유 {sec['label']}" if sec["label"] else "이유"
+            for t in merge([sec["text"]]):
+                n += 1
+                parts.append((f"r{n:02d}", label, t))
+        for part, label, text in parts:
+            cid = f"{base}:{part}"
+            row = _base_row(source, base, None)
+            row.update({
+                "chunk_id": cid, "doc_code": base, "text": text, "section_path": f"{source.title} > {label}",
+                "decision_date": r["decision_date"],
+                "cited_articles": citer.cite(text, area),
+                **tagger.tags(base, cid),
+            })
+            chunks.append(finish(row, prefix_for(source, {})))
+    return chunks, docs
+
+
 # ---------------------------------------------------------------- guides / qa (PDF)
 def _pdf_document(source: Source) -> tuple[str, str, dict]:
     ver_tag = str(source.raw["version"])           # "v2025-07"
@@ -290,10 +332,12 @@ def gate(source: Source, parsed_dir: Path, chunks: list[dict]) -> list[str]:
 
 
 def chunker_for(source: Source):
-    if source.target == "law":
+    if source.target in ("law", "admrul"):  # admrul_parser emits the law record shape
         return chunk_law
     if source.target == "prec":
         return chunk_prec
+    if source.target == "ppc":
+        return chunk_dec
     cfg = source.raw.get("parse") or {}
     return chunk_qa_book if "item" in cfg else chunk_guide
 
@@ -313,7 +357,7 @@ def run(manifest: Manifest, *, doc: str | None, sample: bool, method: str | None
             out(f"{source.doc_code:12} no parsed file ({path}) → run parse first")
             continue
         records = [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
-        if source.target == "prec":
+        if source.target in ("prec", "ppc"):
             case = (source.raw.get("chunk_id") or "").split(":", 1)[-1]
             records = [r for r in records if r.get("case_id") == case]
         tagger = Tagger(source.doc_code, source.raw.get("tag_defaults"), tags_dir or Path("data/tags"))

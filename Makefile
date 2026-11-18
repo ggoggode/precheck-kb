@@ -9,7 +9,7 @@ LOAD_ENV := set -a; [ ! -f .env ] || . ./.env; set +a;
 TEST_UNSET := env -u KB_MODE -u DATABASE_URL -u TEST_DATABASE_URL -u CLASSIFIER_MODE -u CLASSIFY_VERSION -u CLASSIFY_MODEL \
 	-u KB_SEARCH_CITATION_EXPANSION -u KB_SEARCH_TERM_EXPANSION -u KB_SEARCH_HYBRID -u KB_SEARCH_TERMS_PATH
 
-.PHONY: run eval-search eval-classify eval-e2e openapi fixtures db-up migrate db-dump db-restore test test-db test-cov ingest-sample ingest-all reindex docker-run
+.PHONY: run eval-search eval-classify eval-e2e openapi fixtures db-up migrate db-dump db-restore test test-db test-cov ingest-sample ingest-all ingest-scenario reindex docker-run
 
 PORT ?= 8000
 
@@ -92,6 +92,18 @@ ingest-sample:  ## fetch→parse→chunk→load the in_sample docs (needs LAW_OC
 
 ingest-all:  ## fetch→parse→chunk→load every manifest doc (PDFs must be in data/raw)
 	$(LOAD_ENV) $(PY) -m ingest all
+
+# Scenario set = manifest entries with `scenario: true` (notices via admrul, PIPC decisions via ppc, decree ad articles).
+# Kept out of ingest-sample so the frozen default corpus stays as it is; STAGE=fetch|parse|chunk|load|all.
+SCENARIO_DOCS = $(shell $(PY) -c "from ingest import manifest; print(*dict.fromkeys(s.doc_code for s in manifest.load().sources if s.raw.get('scenario')))")
+STAGE ?= all
+
+ingest-scenario:  ## fetch→parse→chunk→load the scenario-set docs (needs LAW_OC, embeddings key, db); `STAGE=chunk` stops before the DB
+	@$(LOAD_ENV) for d in $(SCENARIO_DOCS); do \
+		for s in $(if $(filter all,$(STAGE)),all,$(if $(filter chunk,$(STAGE)),fetch parse chunk,$(if $(filter parse,$(STAGE)),fetch parse,$(STAGE)))); do \
+			$(PY) -m ingest $$s --doc $$d || exit 1; \
+		done; \
+	done
 
 reindex:  ## re-chunk and re-embed everything from existing raw files (no fetch)
 	$(LOAD_ENV) $(PY) -m ingest parse && $(PY) -m ingest chunk && $(PY) -m ingest load --reembed

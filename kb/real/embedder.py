@@ -68,7 +68,13 @@ class OpenAIEmbedder:
         if self.model.startswith("text-embedding-3"):
             body["dimensions"] = self.dim
         for attempt in range(self.retries + 1):
-            resp = self._client.post(self.URL, json=body, headers=self._headers)
+            try:
+                resp = self._client.post(self.URL, json=body, headers=self._headers)
+            except httpx.TransportError as e:  # 연결 끊김·시간 초과: 상태 코드 오류처럼 다시 보낸다
+                if attempt < self.retries:
+                    time.sleep(2 ** attempt)
+                    continue
+                raise RuntimeError(f"embeddings API connection failed: {type(e).__name__}: {e}") from e
             if resp.status_code in (429, 500, 502, 503) and attempt < self.retries:
                 time.sleep(2 ** attempt)
                 continue

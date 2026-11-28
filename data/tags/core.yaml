@@ -20,11 +20,13 @@ review:
   collect_use: draft
 
 core:
-  provide: [PIPA:17]
-  entrust: [PIPA:26:1]          # 위탁자 의무(문서·공개·교육·감독). 26:5(수탁자)가 아니라 1항
-  re_entrust: [PIPA:26:6]       # 수탁자의 재위탁 — 위탁자 동의
+  provide: [PIPA:17, PIPA:18:1]   # 18:1: 동의받은 목적 밖 제공이면 3번이 목적 외 제공 제한으로 인용
+  # 3번(action) 판정이 인용하는 조문(app/judgment/evidence.py CONDITION_EVIDENCE)과 맞춘다.
+  # 26:2 수탁자 공개, 26:3 마케팅 위탁 고지, 26:4 관리·감독, 26:6 재위탁 동의, 30 처리방침(조 단위 청크 하나).
+  entrust: [PIPA:26:1, PIPA:26:2, PIPA:30]
+  re_entrust: [PIPA:26:6, PIPA:26:2, PIPA:26:4, PIPA:28-8:1, PIPA:30]   # 28-8:1: 재수탁자 해외 보관이면 3번이 국외 이전을 판정
+  ad_message: [NETWORK_ACT:50, PIPA:26:3]
   cross_border: [PIPA:28-8:1]   # 1항(국외 이전 금지 원칙 + 허용 사유·동의). 28-8은 항 청크뿐이고 1~6항 태그가 모두 같음
-  ad_message: [NETWORK_ACT:50]
   extra_purpose: [PIPA:18:1, PIPA:18:2]   # 18:1 원칙(15조 1항·17조 1항·28-8 1항 범위 초과 금지), 18:2 예외(별도 동의 등 각 호).
                                           # v3.1: 항 키는 cap1을 비켜 둘 다 들어옴(위 머리말)
   collect_use: [PIPA:15]

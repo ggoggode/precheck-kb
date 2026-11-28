@@ -62,6 +62,9 @@ def test_slot_candidate_types_follow_the_d2_mapping():
     assert sc({"counterparty": "foreign_vendor"}) == ["provide", "entrust", "cross_border"]
     assert sc({"counterparty": "domestic_vendor"}) == ["provide", "entrust"]
     assert sc({"counterparty": "foreign_vendor", "storage": "ai_training"}) == ["provide", "entrust", "cross_border"]
+    # 재수탁 업체가 있으면(재위탁 요청) re_entrust 핵심 조문(26:6 재위탁 동의)도 넣는다
+    assert sc({"issue_type": ["제공/위탁"], "sub_vendor_name": "알파AI"}) == ["provide", "entrust", "re_entrust"]
+    assert sc({"counterparty_relation": "sub_vendor"}) == ["re_entrust"]
     for cp in ("internal_dept", "none", "unknown", None):
         assert sc({"counterparty": cp}) == []
     assert sc({"issue_type": ["국외·AI"], "counterparty": "foreign_vendor", "storage": "unknown"}) == \
@@ -82,7 +85,11 @@ def test_core_articles_file_is_valid_and_covers_every_type():
     for k in core.all_keys:  # article (PIPA:17, PIPA:28-8) or paragraph (PIPA:26:1) keys only
         parts = k.split(":")
         assert 2 <= len(parts) <= 3 and parts[0].isupper() and parts[1].replace("-", "").isdigit(), k
-    assert core.keys_for("entrust", reuse=False) == ["PIPA:26:1"]
+    # 3번 판정이 인용하는 조문까지 (action CONDITION_EVIDENCE)
+    assert core.keys_for("entrust", reuse=False) == ["PIPA:26:1", "PIPA:26:2", "PIPA:30"]
+    assert core.keys_for("re_entrust", reuse=False) == ["PIPA:26:6", "PIPA:26:2", "PIPA:26:4", "PIPA:28-8:1", "PIPA:30"]
+    assert core.keys_for("ad_message", reuse=False) == ["NETWORK_ACT:50", "PIPA:26:3"]
+    assert core.keys_for("provide", reuse=False) == ["PIPA:17", "PIPA:18:1"]
     assert core.keys_for("cross_border", reuse=False) == ["PIPA:28-8:1"]
     assert core.keys_for("extra_purpose", reuse=False) == ["PIPA:18:1", "PIPA:18:2"]  # 18:1 rule, 18:2 exceptions
     assert core.keys_for("collect_use", reuse=False) == ["PIPA:15"]
@@ -177,3 +184,13 @@ def test_append_reserved_skips_picked_chunks_and_articles():
     # v3.1: exempt chunks (core paragraph keys) enter although their 조 is already picked; a picked chunk never twice
     out = append_reserved(picked, reserved, exempt={"PIPA:26:1@v1", "PIPA:26:5@v1"})
     assert [e.chunk_id for e in out] == ["PIPA:26:5@v1", "G:1", "PIPA:26:1@v1", "PIPA:17@v1", "PIPA:15@v1"]
+
+
+def test_re_entrust_from_query_words_without_sub_vendor_name():
+    sc = sf.slot_candidate_types
+    slots = {"issue_type": ["제공/위탁"], "counterparty": "domestic_vendor"}
+    assert "re_entrust" not in sc(slots)
+    assert "re_entrust" in sc(slots, "위탁 업체가 상담 일부를 다른 곳에 재위탁한대요")
+    assert "re_entrust" in sc(slots, "업체가 일부 업무를 하위 위탁 준다고 합니다")
+    assert sc(None, "재위탁 해도 되나요") == ["re_entrust"]
+    assert sc(None, "위탁해도 되나요") == []

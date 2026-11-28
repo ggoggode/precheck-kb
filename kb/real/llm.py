@@ -2,7 +2,7 @@
 
 OpenAIChat calls the chat completions REST endpoint with httpx (no SDK dependency, like OpenAIEmbedder):
 strict JSON-schema response format, temperature 0, one call per request. Refusals, truncated output
-(finish_reason=length) and non-200 responses raise LLMError; the router turns it into 502 HTTP_ERROR.
+(finish_reason=length), non-200 responses and connection failures (after retries) raise LLMError; the router turns it into 502 HTTP_ERROR.
 make_chat() reads CLASSIFY_MODEL (required, no default: the model is a confirmed choice) and OPENAI_API_KEY.
 """
 import os
@@ -41,7 +41,14 @@ class OpenAIChat:
     def complete(self, messages: list[dict[str, str]], schema_name: str, schema: dict) -> ChatResult:
         body = self.request_body(messages, schema_name, schema)
         for attempt in range(self.retries + 1):
-            resp = self._client.post(self.URL, json=body, headers=self._headers)
+            try:
+                resp = self._client.post(self.URL, json=body, headers=self._headers)
+            except httpx.TransportError as e:
+                # 연결이 응답 없이 끊기거나 시간이 초과되면 상태 코드 오류와 같이 잠시 뒤 다시 보낸다
+                if attempt < self.retries:
+                    time.sleep(2 ** attempt)
+                    continue
+                raise LLMError(f"chat API connection failed: {type(e).__name__}: {e}") from e
             if resp.status_code in (429, 500, 502, 503) and attempt < self.retries:
                 time.sleep(2 ** attempt)
                 continue

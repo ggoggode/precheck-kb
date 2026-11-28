@@ -77,14 +77,17 @@ class ReuseGuarantee:
 
 @dataclass(frozen=True)
 class TypeGuarantee:
-    """Shared tail (v2.5 / v1.6, `cross_border_guarantee`): when any listed slot holds one of its values, a typed
-    issue of `type` must exist; the model omitted it → added by rule citing the input evidences tagged `type`."""
+    """Shared tail (v2.5 / v1.6, `cross_border_guarantee`; `re_entrust_guarantee`): when any listed slot
+    holds one of its values, or any `present_any` free-text slot is filled, a typed issue of `type` must exist; the
+    model omitted it → added by rule citing the input evidences tagged `type`."""
 
     type: ProcessingType
     slot_any: dict[str, frozenset[str]]
+    present_any: tuple[str, ...] = ()
 
     def triggered(self, slots: dict) -> bool:
-        return any(slots.get(slot) in vals for slot, vals in self.slot_any.items())
+        return any(slots.get(slot) in vals for slot, vals in self.slot_any.items()) or \
+            any(str(slots.get(slot) or "").strip() for slot in self.present_any)
 
     def satisfied(self, issues) -> bool:
         return any(i.type == self.type for i in issues)
@@ -99,6 +102,7 @@ class RuleTable:
     ad_guarantee: AdGuarantee | None = None
     reuse_guarantee: ReuseGuarantee | None = None
     cross_border_guarantee: TypeGuarantee | None = None
+    re_entrust_guarantee: TypeGuarantee | None = None
 
     def rules_for(self, candidates: frozenset[ProcessingType]) -> list[Rule]:
         return [r for r in self.rules if r.candidates == candidates]
@@ -182,11 +186,20 @@ def load(path: Path = RULES_PATH) -> RuleTable:
         _check_slot(where, "counterparty_use", g.get("counterparty_use_not") or [])
         reuse = ReuseGuarantee(frozenset(g.get("purpose_any") or []), frozenset(g.get("data_origin_not") or []), rule, sat,
                                frozenset(g.get("counterparty_use_not") or []))
-    cross = None
-    if (c := data.get("cross_border_guarantee")) is not None:
-        where = f"{path.name}:cross_border_guarantee"
-        conds = _conds(where, c.get("slot_any"))
-        if not conds:
-            raise ValueError(f"{where}: slot_any must name at least one slot")
-        cross = TypeGuarantee(ProcessingType(c.get("type", "cross_border")), conds)
-    return RuleTable(tuple(rules), tuple(guards), tuple(text_only), risks, ad, reuse, cross)
+    cross = _type_guarantee(path, data, "cross_border_guarantee", "cross_border")
+    re_entrust = _type_guarantee(path, data, "re_entrust_guarantee", "re_entrust")
+    return RuleTable(tuple(rules), tuple(guards), tuple(text_only), risks, ad, reuse, cross, re_entrust)
+
+
+def _type_guarantee(path: Path, data: dict, key: str, default_type: str) -> TypeGuarantee | None:
+    if (c := data.get(key)) is None:
+        return None
+    where = f"{path.name}:{key}"
+    conds = _conds(where, c.get("slot_any"))
+    present = tuple(c.get("present_any") or [])
+    bad = [s for s in present if s not in slot_glossary.FREE_TEXT_SLOTS]
+    if bad:
+        raise ValueError(f"{where}: present_any must be free-text slots {slot_glossary.FREE_TEXT_SLOTS}, got {bad}")
+    if not conds and not present:
+        raise ValueError(f"{where}: slot_any or present_any must name at least one slot")
+    return TypeGuarantee(ProcessingType(c.get("type", default_type)), conds, present)

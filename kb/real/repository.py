@@ -115,7 +115,7 @@ class PgRepository:
         if st.injects or st.guide_injection or st.max_per_article is not None:  # experiment knobs read by service.search
             law_types = {t.value for t in LAW}
             wanted = sorted(law_types & set(types)) if types else sorted(law_types)
-            ctypes = search_flags.slot_candidate_types(req.slots)
+            ctypes = search_flags.slot_candidate_types(req.slots, req.query)
             core = search_flags.load_core(st.core_path)
             core_keys = self._core_keys(req, ctypes, core)
             reserved = self._tag_injection(req, qvec, as_of, wanted, exclude, ctypes, core, core_keys) if st.injects else []
@@ -319,7 +319,7 @@ class PgRepository:
                        depth: int) -> dict[str, list[str]]:
         """D: slots → candidate types → statute-term query → pgvector top-`depth` per law type.
         {source_type: [chunk_id, ...]} best first; {} when the slots map to nothing or no law type is wanted."""
-        types = search_flags.slot_candidate_types(req.slots)
+        types = search_flags.slot_candidate_types(req.slots, req.query)
         query = search_flags.slot_query(types, search_flags.load_terms(self.settings.terms_path))
         if not query or not law_types:
             return {}

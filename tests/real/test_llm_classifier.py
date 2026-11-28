@@ -367,3 +367,26 @@ def test_tail_adds_slot_ruled_risk_by_code_for_v1():
     assert "recipient_own_purpose" in r.risk_factors and clf.last_stats["added_risks"] == 1
     clf, r = run(o, req({"counterparty_use": "delegated_only"}))
     assert r.risk_factors == ["minor"] and clf.last_stats["added_risks"] == 0
+
+
+def test_openai_chat_retries_dropped_connection(monkeypatch):
+    import kb.real.llm as llm_mod
+    monkeypatch.setattr(llm_mod.time, "sleep", lambda _s: None)
+    calls = {"n": 0}
+
+    def flaky(request):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise httpx.RemoteProtocolError("Server disconnected without sending a response.", request=request)
+        return httpx.Response(200, json={"model": "m-1", "choices": [{"finish_reason": "stop", "message": {"content": "{}"}}]})
+
+    chat = OpenAIChat("m-1", "sk-test", httpx.Client(transport=httpx.MockTransport(flaky)), retries=1)
+    assert chat.complete([{"role": "user", "content": "q"}], "s", {}).content == "{}"
+    assert calls["n"] == 2
+
+    def down(request):
+        raise httpx.RemoteProtocolError("Server disconnected without sending a response.", request=request)
+
+    chat = OpenAIChat("m-1", "sk-test", httpx.Client(transport=httpx.MockTransport(down)), retries=1)
+    with pytest.raises(llm_mod.LLMError):
+        chat.complete([{"role": "user", "content": "q"}], "s", {})

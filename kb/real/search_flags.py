@@ -152,16 +152,23 @@ def reuse_candidate(slots: Mapping[str, object] | None) -> bool:
     return bool(slots) and slots.get("purpose") in REUSE_PURPOSES and slots.get("data_origin") != "third_party"
 
 
-def slot_candidate_types(slots: Mapping[str, object] | None) -> list[str]:
+# 재위탁을 말하는 표현. classify_rules.yaml text_only re_entrust_stated와 같은 목록 (재수탁 업체 이름이 없어도 재위탁 요청)
+RE_ENTRUST_WORDS = ("재위탁", "다시 위탁", "다시 맡", "재수탁", "하위 수탁", "하위 위탁")
+
+
+def slot_candidate_types(slots: Mapping[str, object] | None, query: str = "") -> list[str]:
     """Processing types the part-2 slots imply, first-seen order. D2 mapping (2026-11-12, replaces the first D
     mapping that read counterparty_use: it dropped provide for delegated_only and pushed PIPA:17 out):
     issue_type 제공/위탁 or counterparty ∈ {domestic_vendor, foreign_vendor} → provide, entrust (always; the slot value
     decides the branch, not the retrieval; the counterparty clause is v3, 2026-11-13: a SaaS/vendor request whose
     issue_type is only 국외·AI still needs the entrust core PIPA:26:1); issue_type 마케팅 or purpose=marketing → ad_message;
     issue_type 국외·AI or counterparty=foreign_vendor → cross_border; storage=ai_training → provide;
-    reuse_candidate → collect_use, extra_purpose (added the same night). No slots → []."""
+    reuse_candidate → collect_use, extra_purpose (added the same night); sub_vendor_name or counterparty_relation
+    sub_vendor → re_entrust; the query naming re-entrustment (RE_ENTRUST_WORDS) → re_entrust too, so the
+    re_entrust core articles are retrieved even when the sub vendor is unnamed. No slots and no such words → []."""
+    re_stated = any(w in (query or "") for w in RE_ENTRUST_WORDS)
     if not slots:
-        return []
+        return ["re_entrust"] if re_stated else []
     out: list[str] = []
 
     def add(*types: str) -> None:
@@ -173,6 +180,8 @@ def slot_candidate_types(slots: Mapping[str, object] | None) -> list[str]:
         add("ad_message")
     if "국외·AI" in issue or slots.get("counterparty") == "foreign_vendor":
         add("cross_border")
+    if re_stated or slots.get("sub_vendor_name") or slots.get("counterparty_relation") == "sub_vendor":
+        add("re_entrust")
     if slots.get("storage") == "ai_training":
         add("provide")
     if reuse_candidate(slots):

@@ -348,3 +348,56 @@ def test_tail_adds_slot_ruled_risk_by_code():
     o = out([act(["provide", "entrust"], slot="counterparty_use")], risks=["recipient_own_purpose"])
     clf, r = run(o, ids=(LAW17, LAW26), counterparty_use="own_use")
     assert r.risk_factors == ["recipient_own_purpose"] and clf.last_stats["added_risks"] == 0  # already there → not twice
+
+
+LAW26_6 = {"chunk_id": "PIPA:26:6@v2023-09-15", "text": "재위탁 동의", "source_type": "law", "article_key": "PIPA:26:6",
+           "processing_types": ["re_entrust"], "obligated_parties": ["entrustee"], "status": "current"}
+
+
+def test_tail_re_entrust_guarantee_adds_typed_issue_when_sub_vendor_named():
+    o = out([act(["entrust"], cites=(LAW26,), activity="배송 업무 위탁")])
+    ids = (LAW15, LAW17, LAW26, LAW26_6)
+    clf, r = run(o, ids=ids, counterparty="domestic_vendor", counterparty_use="delegated_only",
+                 sub_vendor_name="오메가물류")
+    assert [(i.type, i.decided_by) for i in r.issues][-1] == ("re_entrust", "rule")
+    assert r.issues[-1].cited_chunk_ids == [LAW26_6["chunk_id"]]
+    assert clf.last_stats["re_entrust_guaranteed"] == 1
+    # no sub-vendor → not triggered; empty string counts as absent
+    for sub in (None, "", "  "):
+        clf, r = run(o, ids=ids, counterparty="domestic_vendor", counterparty_use="delegated_only", sub_vendor_name=sub)
+        assert "re_entrust" not in [i.type for i in r.issues] and clf.last_stats["re_entrust_guaranteed"] == 0
+    # no evidence tagged re_entrust → insufficient topic
+    clf, r = run(o, counterparty="domestic_vendor", sub_vendor_name="오메가물류")
+    assert clf.last_stats["re_entrust_guarantee_insufficient"] == 1
+
+
+def test_re_entrust_guarantee_is_loaded_from_the_table():
+    t = classify_rules.load()
+    assert t.re_entrust_guarantee and t.re_entrust_guarantee.type == "re_entrust"
+    assert t.re_entrust_guarantee.present_any == ("sub_vendor_name",)
+
+
+NET50_TAGGED = {"chunk_id": NET50, "text": "광고성 정보 전송", "source_type": "law", "article_key": "NETWORK_ACT:50",
+                "processing_types": ["ad_message"], "obligated_parties": ["all"], "status": "current"}
+
+
+def test_service_notice_is_not_an_ad():
+    o = out([act(["entrust"], cites=(LAW26,), activity="알림 발송 위탁"),
+             act(["ad_message"], cites=(NET50,), activity="알림 문자 전송")])
+    ids = (LAW15, LAW17, LAW26, NET50_TAGGED)
+    clf, r = run(o, query="문자 업체로 배송 출발 알림을 보내요", ids=ids,
+                 issue_type=["제공/위탁"], counterparty="domestic_vendor", counterparty_use="delegated_only", purpose="service")
+    assert "ad_message" not in [i.type for i in r.issues]
+    clf, r = run(o, query="문자 업체로 배송 알림이랑 홍보 문자를 보내요", ids=ids,
+                 issue_type=["제공/위탁"], counterparty="domestic_vendor", counterparty_use="delegated_only", purpose="service")
+    assert "ad_message" in [i.type for i in r.issues]
+
+
+def test_pair_rule_picked_when_determined_slots_agree():
+    o = out([act(["provide", "entrust"], cites=(LAW17, LAW26), activity="업무 위탁")])
+    clf, r = run(o, counterparty="domestic_vendor", counterparty_use="delegated_only", storage="domestic_no_train")
+    assert [i.type for i in r.issues] == ["entrust"]
+    clf, r = run(o, counterparty="domestic_vendor", counterparty_use="delegated_only", storage="foreign")
+    assert "entrust" in [i.type for i in r.issues]
+    clf, r = run(o, counterparty="domestic_vendor", counterparty_use="delegated_only", storage="ai_training")
+    assert "entrust" not in [i.type for i in r.issues] and "provide" not in [i.type for i in r.issues]

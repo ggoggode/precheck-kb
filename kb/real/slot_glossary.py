@@ -56,6 +56,10 @@ CLASSIFY_INTERNAL_SLOTS: dict[str, dict[str, str]] = {
                          "unrelated": "당초 목적과 관련 없음"},
 }
 
+# Part 2 free-text slots (names, details): no value list, so only their presence can be tested (rule `present_any`).
+# Never rendered into the prompt.
+FREE_TEXT_SLOTS: tuple[str, ...] = ("counterparty_name", "sub_vendor_name", "purpose_detail")
+
 UNDETERMINED = frozenset({None, "", "unknown"})
 
 

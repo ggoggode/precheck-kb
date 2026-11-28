@@ -196,7 +196,9 @@ class LLMClassifierV2(LLMClassifier):
         by_slot = [r for r in rules if r.slot == deciding_slot]
         if by_slot:
             return by_slot[0]
-        known = [r for r in rules if slot_glossary.is_determined(slots, r.slot)]
-        if len(known) == 1:
+        known = [r for r in rules if slot_glossary.is_determined(slots, r.slot) and slots.get(r.slot) in r.map]
+        if known and len({r.map[slots[r.slot]] for r in known}) == 1:
             return known[0]
+        if known:
+            return None
         return rules[0] if len(rules) == 1 else None

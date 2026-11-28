@@ -70,9 +70,13 @@ REUSE_REASON = ("슬롯에 마케팅·분석 목적이 있어 규칙이 추가�
 CROSS_BORDER_TOPIC = "개인정보의 국외 이전"
 CROSS_BORDER_REASON = ("슬롯에 해외 업체 또는 해외 보관이 있어 규칙이 추가한 쟁점이다. 개인정보를 국외의 상대에게 넘기거나 "
                        "국외에서 처리·보관하는 활동으로, 국외 이전 요건(동의·고지 등)이 적용된다.")
+RE_ENTRUST_TOPIC = "개인정보 처리 업무의 재위탁"
+RE_ENTRUST_REASON = ("슬롯에 재수탁 업체가 있어 규칙이 추가한 쟁점이다. 수탁자가 맡은 처리 업무를 다른 업체에 다시 맡기는 "
+                     "재위탁으로, 위탁자의 동의가 필요하다.")
 TAIL_COUNTERS = ("dropped_requirements", "dropped_risks", "added_risks", "party_overrides", "ad_guaranteed",
                  "ad_guarantee_insufficient", "reuse_guaranteed", "reuse_guarantee_insufficient",
-                 "cross_border_guaranteed", "cross_border_guarantee_insufficient")
+                 "cross_border_guaranteed", "cross_border_guarantee_insufficient",
+                 "re_entrust_guaranteed", "re_entrust_guarantee_insufficient")
 
 
 def _dedup(xs):
@@ -266,17 +270,22 @@ class LLMClassifier:
                 result.insufficient.append(Insufficient(topic=REUSE_TOPIC, reason=InsufficientReason.no_evidence))
                 st["reuse_guarantee_insufficient"] = 1
 
-        # a3. cross-border guarantee (v2.5 / v1.6): foreign vendor or foreign storage → a typed cross_border issue
-        cg = self.table.cross_border_guarantee
-        if cg and cg.triggered(slots) and not cg.satisfied(result.issues):
-            cites = [v.chunk_id for v in views if cg.type.value in v.processing_types]
+        # a3. slot-decided types (v2.5 / v1.6 cross_border; re_entrust): foreign vendor or foreign storage →
+        # a typed cross_border issue; a sub-vendor name (re-entrustment request) → a typed re_entrust issue
+        for guarantee, reason, topic, counter in (
+            (self.table.cross_border_guarantee, CROSS_BORDER_REASON, CROSS_BORDER_TOPIC, "cross_border"),
+            (self.table.re_entrust_guarantee, RE_ENTRUST_REASON, RE_ENTRUST_TOPIC, "re_entrust"),
+        ):
+            if not guarantee or not guarantee.triggered(slots) or guarantee.satisfied(result.issues):
+                continue
+            cites = [v.chunk_id for v in views if guarantee.type.value in v.processing_types]
             if cites:
-                result.issues.append(Issue(type=cg.type, reason=CROSS_BORDER_REASON, decided_by=DecidedBy.rule,
+                result.issues.append(Issue(type=guarantee.type, reason=reason, decided_by=DecidedBy.rule,
                                            cited_chunk_ids=cites, evidence_strength=EvidenceStrength.weak))
-                st["cross_border_guaranteed"] = 1
+                st[f"{counter}_guaranteed"] = 1
             else:
-                result.insufficient.append(Insufficient(topic=CROSS_BORDER_TOPIC, reason=InsufficientReason.no_evidence))
-                st["cross_border_guarantee_insufficient"] = 1
+                result.insufficient.append(Insufficient(topic=topic, reason=InsufficientReason.no_evidence))
+                st[f"{counter}_guarantee_insufficient"] = 1
 
         # b. requirements whose tagged citations match no final type (issue types + branch types)
         final_types = {i.type.value for i in result.issues if i.type} | \
